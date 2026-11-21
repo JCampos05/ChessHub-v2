@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import { closeNotificationQueue, getNotificationQueue, type NotificationJob } from '../../src/lib/queue.js';
-import { MemoryNotificationQueue } from '../../src/lib/queue-memory.js';
+import {
+  closeDomainEventQueue,
+  closeNotificationQueue,
+  getDomainEventQueue,
+  getNotificationQueue,
+  type DomainEventJob,
+  type NotificationJob,
+} from '../../src/lib/queue.js';
+import { MemoryDomainEventQueue, MemoryNotificationQueue } from '../../src/lib/queue-memory.js';
 import { AppError } from '../../src/shared/errors.js';
 
 const job = (n = 1): NotificationJob => ({ changeId: `cambio-${n}`, tournamentId: 'torneo-1' });
@@ -152,5 +159,82 @@ describe('cola de notificaciones en memoria (RF22, RNF06)', () => {
 
     expect(getNotificationQueue()).not.toBe(first);
     await closeNotificationQueue();
+  });
+});
+
+describe('cola de eventos de dominio en memoria (RF24, RNF06, ADR-019)', () => {
+  const event = (n = 1): DomainEventJob => ({ eventId: `evento-${n}` });
+
+  function makeEventQueue(attempts = 3) {
+    const delays: number[] = [];
+    const log = { error: vi.fn() };
+    const queue = new MemoryDomainEventQueue({
+      attempts,
+      backoffMs: 10,
+      log,
+      schedule: (run, delayMs) => {
+        delays.push(delayMs);
+        queueMicrotask(run);
+        return () => undefined;
+      },
+    });
+    return { queue, delays, log };
+  }
+
+  it('[RF24] procesa el trabajo con su id de evento', async () => {
+    const { queue } = makeEventQueue();
+    const handler = vi.fn().mockResolvedValue(undefined);
+    await queue.startConsumer(handler);
+
+    await queue.enqueue(event(1));
+    await queue.drain();
+
+    expect(handler).toHaveBeenCalledWith({ eventId: 'evento-1' });
+  });
+
+  it('[RNF06] reintenta con esperas crecientes y termina', async () => {
+    const { queue, delays } = makeEventQueue();
+    let calls = 0;
+    await queue.startConsumer(async () => {
+      calls += 1;
+      if (calls < 3) throw new Error('todavía no');
+    });
+
+    await queue.enqueue(event());
+    await queue.drain();
+
+    expect(calls).toBe(3);
+    expect(delays).toEqual([10, 20]);
+    expect(queue.failed()).toEqual([]);
+  });
+
+  it('[RNF06] al agotar los intentos queda en fallidos y se registra', async () => {
+    const { queue, log } = makeEventQueue();
+    await queue.startConsumer(vi.fn().mockRejectedValue(new Error('sin proyección')));
+
+    await queue.enqueue(event(9));
+    await queue.drain();
+
+    expect(queue.failed()).toEqual([{ job: event(9), attempts: 3, error: 'sin proyección' }]);
+    expect(log.error).toHaveBeenCalledTimes(1);
+    expect(log.error.mock.calls[0]?.[0]).toMatchObject({ eventId: 'evento-9', attempts: 3 });
+    expect(log.error.mock.calls[0]?.[1]).toMatch(/Evento de dominio descartado/);
+  });
+
+  it('[RF24] la cola del proceso es única, distinta de la de notificaciones, y se recrea al cerrarla', async () => {
+    const first = getDomainEventQueue();
+    expect(getDomainEventQueue()).toBe(first);
+    expect(first).not.toBe(getNotificationQueue());
+
+    await closeDomainEventQueue();
+
+    expect(getDomainEventQueue()).not.toBe(first);
+    await closeDomainEventQueue();
+    await closeNotificationQueue();
+  });
+
+  it('[RF24] cerrar sin cola creada no falla', async () => {
+    await closeDomainEventQueue();
+    await expect(closeDomainEventQueue()).resolves.toBeUndefined();
   });
 });

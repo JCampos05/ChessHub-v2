@@ -1,11 +1,6 @@
 import { queueUnavailable } from '../shared/errors.js';
 import { logger } from './logger.js';
-import type {
-  FailedNotificationJob,
-  NotificationHandler,
-  NotificationJob,
-  NotificationQueue,
-} from './queue.js';
+import type { DomainEventJob, FailedJob, JobHandler, JobQueue, NotificationJob } from './queue.js';
 
 export interface QueueLog {
   error(context: object, message: string): void;
@@ -19,34 +14,39 @@ export interface MemoryQueueOptions {
   schedule?: (run: () => void, delayMs: number) => () => void;
 }
 
+export interface MemoryJobQueueOptions extends MemoryQueueOptions {
+  // Mensaje del registro cuando un trabajo agota sus intentos
+  discardedMessage: string;
+}
+
 const defaultSchedule: NonNullable<MemoryQueueOptions['schedule']> = (run, delayMs) => {
   const timer = setTimeout(run, delayMs);
   return () => clearTimeout(timer);
 };
 
 // Cola en memoria: misma semántica que la de Redis (intentos, espera creciente, fallidos) sin persistir nada
-export class MemoryNotificationQueue implements NotificationQueue {
-  private handler: NotificationHandler | null = null;
+export class MemoryJobQueue<T extends object> implements JobQueue<T> {
+  private handler: JobHandler<T> | null = null;
   private closed = false;
-  private readonly waiting: NotificationJob[] = [];
+  private readonly waiting: T[] = [];
   private readonly running = new Set<Promise<void>>();
   private readonly cancels = new Set<() => void>();
-  private readonly failedJobs: FailedNotificationJob[] = [];
+  private readonly failedJobs: FailedJob<T>[] = [];
   private readonly log: QueueLog;
   private readonly schedule: NonNullable<MemoryQueueOptions['schedule']>;
 
-  constructor(private readonly options: MemoryQueueOptions) {
+  constructor(private readonly options: MemoryJobQueueOptions) {
     this.log = options.log ?? logger;
     this.schedule = options.schedule ?? defaultSchedule;
   }
 
-  async enqueue(job: NotificationJob): Promise<void> {
+  async enqueue(job: T): Promise<void> {
     if (this.closed) throw queueUnavailable();
     if (this.handler) this.start(job, this.handler);
     else this.waiting.push(job);
   }
 
-  async startConsumer(handler: NotificationHandler): Promise<void> {
+  async startConsumer(handler: JobHandler<T>): Promise<void> {
     if (this.closed) throw queueUnavailable();
     if (this.handler) throw new Error('La cola ya tiene un consumidor');
     this.handler = handler;
@@ -58,7 +58,7 @@ export class MemoryNotificationQueue implements NotificationQueue {
     while (this.running.size > 0) await Promise.allSettled([...this.running]);
   }
 
-  failed(): FailedNotificationJob[] {
+  failed(): FailedJob<T>[] {
     return [...this.failedJobs];
   }
 
@@ -68,12 +68,12 @@ export class MemoryNotificationQueue implements NotificationQueue {
     await this.drain();
   }
 
-  private start(job: NotificationJob, handler: NotificationHandler): void {
+  private start(job: T, handler: JobHandler<T>): void {
     const lifecycle: Promise<void> = this.run(job, handler).finally(() => this.running.delete(lifecycle));
     this.running.add(lifecycle);
   }
 
-  private async run(job: NotificationJob, handler: NotificationHandler): Promise<void> {
+  private async run(job: T, handler: JobHandler<T>): Promise<void> {
     // El trabajo arranca después de que el encolado devuelve el control a quien lo pidió
     await Promise.resolve();
     const { attempts, backoffMs } = this.options;
@@ -86,7 +86,7 @@ export class MemoryNotificationQueue implements NotificationQueue {
         const reason = error instanceof Error ? error.message : String(error);
         if (attempt === attempts) {
           this.failedJobs.push({ job, attempts: attempt, error: reason });
-          this.log.error({ ...job, attempts: attempt, err: reason }, 'Notificación descartada: se agotaron los intentos');
+          this.log.error({ ...job, attempts: attempt, err: reason }, this.options.discardedMessage);
           return;
         }
         // Espera creciente: backoff, 2×backoff, 4×backoff...
@@ -110,5 +110,17 @@ export class MemoryNotificationQueue implements NotificationQueue {
       }, delayMs);
       this.cancels.add(abort);
     });
+  }
+}
+
+export class MemoryNotificationQueue extends MemoryJobQueue<NotificationJob> {
+  constructor(options: MemoryQueueOptions) {
+    super({ ...options, discardedMessage: 'Notificación descartada: se agotaron los intentos' });
+  }
+}
+
+export class MemoryDomainEventQueue extends MemoryJobQueue<DomainEventJob> {
+  constructor(options: MemoryQueueOptions) {
+    super({ ...options, discardedMessage: 'Evento de dominio descartado: se agotaron los intentos' });
   }
 }

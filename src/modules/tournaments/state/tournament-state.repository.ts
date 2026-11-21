@@ -1,5 +1,6 @@
 import { prisma } from '../../../lib/prisma.js';
 import { toSkipTake } from '../../../shared/pagination.js';
+import { roundProgressRepository } from '../../rounds/round-progress.repository.js';
 import type { TournamentStatusCode } from '../tournament-status.js';
 import { runWithTournamentLocked, type Tx } from '../tournament-lock.js';
 
@@ -24,22 +25,9 @@ export const tournamentStateRepository = {
     return tx.round.findFirst({ where: { tournamentId, isActive: true }, orderBy: { number: 'desc' } });
   },
 
-  countPairings(tx: Tx, tournamentId: string, roundNumber: number) {
-    return tx.pairing.count({ where: { tournamentId, roundNumber, isActive: true } });
-  },
-
-  // Mesas con negras cuya partida activa no tiene resultado o no existe; los descansos no cuentan
-  countPendingGames(tx: Tx, tournamentId: string, roundNumber: number) {
-    return tx.pairing.count({
-      where: {
-        tournamentId,
-        roundNumber,
-        isActive: true,
-        blackPlayerId: { not: null },
-        OR: [{ game: { is: null } }, { game: { isActive: false } }, { game: { result: 'PENDING' } }],
-      },
-    });
-  },
+  // El avance de la ronda se comparte con el registro de resultados
+  countPairings: roundProgressRepository.countPairings,
+  countPendingGames: roundProgressRepository.countPendingGames,
 
   startRound(tx: Tx, roundId: string, startedAt: Date) {
     return tx.round.update({ where: { id: roundId }, data: { status: 'IN_PROGRESS', startedAt } });

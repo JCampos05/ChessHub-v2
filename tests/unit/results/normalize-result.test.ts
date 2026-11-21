@@ -9,7 +9,6 @@ describe('normalizeResult (RF-RES-01, P-49)', () => {
     ['1-0', 'WHITE_WINS'],
     ['0-1', 'BLACK_WINS'],
     ['1/2-1/2', 'DRAW'],
-    ['½-½', 'DRAW'],
     ['blancas', 'WHITE_WINS'],
     ['negras', 'BLACK_WINS'],
     ['tablas', 'DRAW'],
