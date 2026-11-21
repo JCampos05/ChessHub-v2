@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PERMISSIONS, ROLE_PERMISSIONS, rolesWith } from '../../src/domain/permissions/catalog.js';
-import { can, type RoleAssignment } from '../../src/domain/permissions/can.js';
+import { can, scopeFilter, type RoleAssignment } from '../../src/domain/permissions/can.js';
 
 const USER = '0190aaaa-0000-7000-8000-000000000001';
 const OTHER = '0190aaaa-0000-7000-8000-000000000002';
@@ -43,6 +43,10 @@ describe('catálogo de permisos (RF-ROL-02, RF-ROL-04)', () => {
 
     it('el catálogo de categorías solo lo administran la federación y el administrador general', () => {
       expect(rolesWith('catalog:manage').sort()).toEqual(['FEDERATION_ADMIN', 'SUPER_ADMIN']);
+    });
+
+    it('[RF25] audit:read solo lo tienen SUPER_ADMIN y FEDERATION_ADMIN', () => {
+      expect(rolesWith('audit:read').sort()).toEqual(['FEDERATION_ADMIN', 'SUPER_ADMIN']);
     });
 
     it('ningún rol aparece sin el permiso y el jugador nunca aparece', () => {
@@ -132,5 +136,68 @@ describe('can (RN-08)', () => {
   it('solo RATING_OFFICER y SUPER_ADMIN actualizan el rating', () => {
     expect(can([federation('RATING_OFFICER')], 'rating:update', { userId: USER })).toBe(true);
     expect(can([federation('FEDERATION_ADMIN')], 'rating:update', { userId: USER })).toBe(false);
+  });
+
+  it('[RF25] audit:read con ámbito de torneo no alcanza un recurso federativo', () => {
+    expect(can([inTournament('FEDERATION_ADMIN', TOURNAMENT_A)], 'audit:read', { userId: USER, ownerId: null })).toBe(false);
+    expect(can([federation('FEDERATION_ADMIN')], 'audit:read', { userId: USER, ownerId: null })).toBe(true);
+    expect(can([federation('ORGANIZER')], 'audit:read', { userId: USER, ownerId: null })).toBe(false);
+  });
+});
+
+describe('scopeFilter (RF-RES-08, RF25)', () => {
+  it('devuelve vacío sin el permiso en ningún ámbito', () => {
+    expect(scopeFilter([], 'game:manage', USER)).toEqual({ all: false, tournamentIds: [], ownerId: null });
+    expect(scopeFilter([federation('PLAYER')], 'game:manage', USER)).toEqual({
+      all: false,
+      tournamentIds: [],
+      ownerId: null,
+    });
+    expect(scopeFilter([federation('FEDERATION_ADMIN')], 'rating:update', USER)).toEqual({
+      all: false,
+      tournamentIds: [],
+      ownerId: null,
+    });
+  });
+
+  it('devuelve todo con el permiso en ámbito federativo, aunque tenga también roles de torneo', () => {
+    expect(scopeFilter([federation('FEDERATION_ADMIN')], 'game:manage', USER)).toEqual({ all: true });
+    expect(scopeFilter([inTournament('ARBITER', TOURNAMENT_A), federation('SUPER_ADMIN')], 'game:manage', USER)).toEqual({
+      all: true,
+    });
+  });
+
+  it('devuelve los torneos de sus roles de torneo, sin repetir, y al propietario', () => {
+    const assignments = [
+      inTournament('ARBITER', TOURNAMENT_A),
+      inTournament('CHIEF_ARBITER', TOURNAMENT_A),
+      inTournament('ARBITER', TOURNAMENT_B),
+    ];
+
+    const filter = scopeFilter(assignments, 'game:manage', USER);
+
+    expect(filter).toEqual({ all: false, tournamentIds: [TOURNAMENT_A, TOURNAMENT_B], ownerId: USER });
+  });
+
+  it('ignora los roles de torneo que no tienen el permiso', () => {
+    const assignments = [inTournament('TREASURER', TOURNAMENT_A), inTournament('ARBITER', TOURNAMENT_B)];
+
+    expect(scopeFilter(assignments, 'game:manage', USER)).toEqual({
+      all: false,
+      tournamentIds: [TOURNAMENT_B],
+      ownerId: USER,
+    });
+  });
+
+  it('un rol estatal con el permiso conserva solo lo que el usuario creó', () => {
+    const stateAdmin: RoleAssignment = { roleCode: 'STATE_ADMIN', scopeType: 'STATE', scopeId: TOURNAMENT_A };
+
+    expect(scopeFilter([stateAdmin], 'game:manage', USER)).toEqual({ all: false, tournamentIds: [], ownerId: USER });
+  });
+
+  it('un rol de torneo sin identificador de ámbito no suma torneos', () => {
+    const broken: RoleAssignment = { roleCode: 'ARBITER', scopeType: 'TOURNAMENT', scopeId: null };
+
+    expect(scopeFilter([broken], 'game:manage', USER)).toEqual({ all: false, tournamentIds: [], ownerId: USER });
   });
 });

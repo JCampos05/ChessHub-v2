@@ -16,6 +16,23 @@ export interface PermissionContext {
   ownerId?: string | null | undefined;
 }
 
+// Filtro de ámbito para listados: todo, o los torneos del usuario y lo que creó
+export type ScopeFilter =
+  | { all: true }
+  | { all: false; tournamentIds: string[]; ownerId: string | null };
+
+// Qué recursos puede alcanzar el usuario con un permiso. Sin el permiso en ningún ámbito el resultado es vacío
+export function scopeFilter(assignments: readonly RoleAssignment[], permission: Permission, userId: string): ScopeFilter {
+  const holders = assignments.filter((assignment) => ROLE_PERMISSIONS[assignment.roleCode]?.includes(permission));
+  if (holders.length === 0) return { all: false, tournamentIds: [], ownerId: null };
+  if (holders.some((holder) => holder.scopeType === 'FEDERATION')) return { all: true };
+
+  const tournamentIds = holders.flatMap((holder) =>
+    holder.scopeType === 'TOURNAMENT' && holder.scopeId !== null ? [holder.scopeId] : [],
+  );
+  return { all: false, tournamentIds: [...new Set(tournamentIds)], ownerId: userId };
+}
+
 // Decide si un usuario puede ejecutar un permiso
 export function can(assignments: readonly RoleAssignment[], permission: Permission, context: PermissionContext): boolean {
   const holders = assignments.filter((assignment) => ROLE_PERMISSIONS[assignment.roleCode]?.includes(permission));

@@ -9,6 +9,7 @@ export const PERMISSIONS = [
   'game:manage',
   'registration:manage',
   'payment:confirm',
+  'audit:read',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -24,6 +25,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<string, readonly Permission[]>> =
     'game:manage',
     'registration:manage',
     'payment:confirm',
+    'audit:read',
   ],
   STATE_ADMIN: [
     'tournament:create',
