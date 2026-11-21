@@ -6,6 +6,7 @@ export interface GameDto {
   whitePlayerId: string;
   blackPlayerId: string;
   result: string;
+  version: number;
   pgn: string | null;
   playedAt: Date | null;
   isActive: boolean;
@@ -22,6 +23,7 @@ export function toGameDto(game: GameDto): GameDto {
     whitePlayerId: game.whitePlayerId,
     blackPlayerId: game.blackPlayerId,
     result: game.result,
+    version: game.version,
     pgn: game.pgn,
     playedAt: game.playedAt,
     isActive: game.isActive,
