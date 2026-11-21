@@ -111,6 +111,59 @@ describe('parseEnv (C-40)', () => {
     });
   });
 
+  describe('eventos de dominio (RF24)', () => {
+    it('[RF24] aplica valores por omisión: 5 intentos, 1 s de espera, barrido cada 30 s con lote de 100', () => {
+      const env = parseEnv(base);
+
+      expect(env.EVENT_ATTEMPTS).toBe(5);
+      expect(env.EVENT_BACKOFF_MS).toBe(1000);
+      expect(env.EVENT_SWEEP_INTERVAL_MS).toBe(30_000);
+      expect(env.EVENT_SWEEP_MIN_AGE_MS).toBe(15_000);
+      expect(env.EVENT_SWEEP_BATCH).toBe(100);
+    });
+
+    it('[RF24] convierte textos a números', () => {
+      const env = parseEnv({
+        ...base,
+        EVENT_ATTEMPTS: '3',
+        EVENT_BACKOFF_MS: '250',
+        EVENT_SWEEP_INTERVAL_MS: '60000',
+        EVENT_SWEEP_MIN_AGE_MS: '0',
+        EVENT_SWEEP_BATCH: '500',
+      });
+
+      expect(env.EVENT_ATTEMPTS).toBe(3);
+      expect(env.EVENT_BACKOFF_MS).toBe(250);
+      expect(env.EVENT_SWEEP_INTERVAL_MS).toBe(60_000);
+      expect(env.EVENT_SWEEP_MIN_AGE_MS).toBe(0);
+      expect(env.EVENT_SWEEP_BATCH).toBe(500);
+    });
+
+    it('[RF24] los límites son inclusivos', () => {
+      expect(parseEnv({ ...base, EVENT_ATTEMPTS: '1' }).EVENT_ATTEMPTS).toBe(1);
+      expect(parseEnv({ ...base, EVENT_ATTEMPTS: '20' }).EVENT_ATTEMPTS).toBe(20);
+      expect(parseEnv({ ...base, EVENT_BACKOFF_MS: '60000' }).EVENT_BACKOFF_MS).toBe(60_000);
+      expect(parseEnv({ ...base, EVENT_SWEEP_INTERVAL_MS: '10' }).EVENT_SWEEP_INTERVAL_MS).toBe(10);
+      expect(parseEnv({ ...base, EVENT_SWEEP_BATCH: '1000' }).EVENT_SWEEP_BATCH).toBe(1000);
+    });
+
+    it.each([
+      ['EVENT_ATTEMPTS', '0'],
+      ['EVENT_ATTEMPTS', '21'],
+      ['EVENT_ATTEMPTS', '2.5'],
+      ['EVENT_BACKOFF_MS', '0'],
+      ['EVENT_BACKOFF_MS', '-5'],
+      ['EVENT_BACKOFF_MS', '60001'],
+      ['EVENT_SWEEP_INTERVAL_MS', '9'],
+      ['EVENT_SWEEP_INTERVAL_MS', 'seguido'],
+      ['EVENT_SWEEP_MIN_AGE_MS', '-1'],
+      ['EVENT_SWEEP_BATCH', '0'],
+      ['EVENT_SWEEP_BATCH', '1001'],
+    ])('[RF24] rechaza %s con valor inválido (%s)', (name, value) => {
+      expect(() => parseEnv({ ...base, [name]: value })).toThrow(name);
+    });
+  });
+
   it('trata las variables vacías como no definidas', () => {
     const env = parseEnv({ ...base, SMTP_USER: '', PORT: '' });
 

@@ -51,6 +51,13 @@ const envSchema = z.object({
     // El correo es adicional a la bandeja y solo sale con esta bandera
     MAIL_ENABLED: booleanFlag('false'),
 
+    // Eventos de dominio: reintentos del consumidor y barrido que reencola los eventos sin procesar
+    EVENT_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
+    EVENT_BACKOFF_MS: z.coerce.number().int().min(1).max(60_000).default(1000),
+    EVENT_SWEEP_INTERVAL_MS: z.coerce.number().int().min(10).max(3_600_000).default(30_000),
+    EVENT_SWEEP_MIN_AGE_MS: z.coerce.number().int().min(0).max(3_600_000).default(15_000),
+    EVENT_SWEEP_BATCH: z.coerce.number().int().min(1).max(1000).default(100),
+
     SMTP_HOST: z.string().default('localhost'),
     SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(1025),
     SMTP_USER: z.string().optional(),

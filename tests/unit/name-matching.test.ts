@@ -18,6 +18,19 @@ describe('normalizeName (RF-JUG-02)', () => {
 
   it('devuelve cadena vacía si no hay letras', () => {
     expect(normalizeName('  ,, ')).toBe('');
+    expect(normalizeName('')).toBe('');
+  });
+
+  it('trata apóstrofos y guiones como separadores', () => {
+    expect(normalizeName("O'Brien-Smith")).toBe('o brien smith');
+  });
+
+  it('quita diéresis y la virgulilla de la eñe pero conserva números', () => {
+    expect(normalizeName('Müller Niño 2')).toBe('muller nino 2');
+  });
+
+  it('conserva letras de otros alfabetos', () => {
+    expect(normalizeName('Карпов')).toBe('карпов');
   });
 });
 
@@ -32,5 +45,23 @@ describe('nameKey (RF-JUG-02)', () => {
 
   it('ignora acentos, mayúsculas y espacios', () => {
     expect(nameKey('ORDOÑEZ  luis')).toBe(nameKey('luis ordonez'));
+  });
+
+  it('devuelve cadena vacía cuando el nombre no tiene letras', () => {
+    expect(nameKey('')).toBe('');
+    expect(nameKey('  ,, ')).toBe('');
+  });
+
+  it('ordena las palabras para que la clave no dependa del orden', () => {
+    expect(nameKey('Walter Cruz Urias')).toBe('cruz urias walter');
+  });
+
+  it('una sola palabra queda igual', () => {
+    expect(nameKey('Carlos')).toBe('carlos');
+  });
+
+  it('trata la coma y el apóstrofo como espacios: «Pérez, Juan» y «Juan Pérez» coinciden', () => {
+    expect(nameKey('Pérez, Juan')).toBe(nameKey('Juan Pérez'));
+    expect(nameKey("D'Angelo Marco")).toBe(nameKey('Marco D Angelo'));
   });
 });

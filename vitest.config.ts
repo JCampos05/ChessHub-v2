@@ -18,6 +18,11 @@ export default defineConfig({
       // Reintentos cortos para que las pruebas de la cola no esperen segundos
       NOTIFICATION_ATTEMPTS: '3',
       NOTIFICATION_BACKOFF_MS: '1',
+      // Lo mismo para los eventos de dominio: reintentos inmediatos y un barrido que no espera
+      EVENT_ATTEMPTS: '3',
+      EVENT_BACKOFF_MS: '1',
+      EVENT_SWEEP_INTERVAL_MS: '50',
+      EVENT_SWEEP_MIN_AGE_MS: '0',
       LOG_LEVEL: 'silent',
     },
     coverage: {

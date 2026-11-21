@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PERMISSIONS, ROLE_PERMISSIONS } from '../../src/domain/permissions/catalog.js';
+import { PERMISSIONS, ROLE_PERMISSIONS, rolesWith } from '../../src/domain/permissions/catalog.js';
 import { can, type RoleAssignment } from '../../src/domain/permissions/can.js';
 
 const USER = '0190aaaa-0000-7000-8000-000000000001';
@@ -27,6 +27,32 @@ describe('catálogo de permisos (RF-ROL-02, RF-ROL-04)', () => {
 
   it('el rol de jugador no tiene permisos administrativos', () => {
     expect(ROLE_PERMISSIONS['PLAYER']).toEqual([]);
+  });
+
+  describe('rolesWith', () => {
+    it('devuelve los roles que incluyen el permiso', () => {
+      expect(rolesWith('rating:update').sort()).toEqual(['RATING_OFFICER', 'SUPER_ADMIN']);
+      expect(rolesWith('payment:confirm').sort()).toEqual([
+        'FEDERATION_ADMIN',
+        'MUNICIPAL_ADMIN',
+        'STATE_ADMIN',
+        'SUPER_ADMIN',
+        'TREASURER',
+      ]);
+    });
+
+    it('el catálogo de categorías solo lo administran la federación y el administrador general', () => {
+      expect(rolesWith('catalog:manage').sort()).toEqual(['FEDERATION_ADMIN', 'SUPER_ADMIN']);
+    });
+
+    it('ningún rol aparece sin el permiso y el jugador nunca aparece', () => {
+      for (const permission of PERMISSIONS) {
+        const roles = rolesWith(permission);
+        expect(roles).toContain('SUPER_ADMIN');
+        expect(roles).not.toContain('PLAYER');
+        for (const role of roles) expect(ROLE_PERMISSIONS[role]).toContain(permission);
+      }
+    });
   });
 });
 
@@ -61,6 +87,19 @@ describe('can (RN-08)', () => {
     const stateAdmin: RoleAssignment = { roleCode: 'STATE_ADMIN', scopeType: 'STATE', scopeId: TOURNAMENT_A };
     expect(can([stateAdmin], 'tournament:update', { userId: USER, ownerId: USER })).toBe(true);
     expect(can([stateAdmin], 'tournament:update', { userId: USER, ownerId: OTHER })).toBe(false);
+  });
+
+  it('un recurso sin creador (ownerId nulo) solo se concede por ámbito', () => {
+    const organizer = inTournament('ORGANIZER', TOURNAMENT_A);
+    expect(can([organizer], 'tournament:update', { userId: USER, ownerId: null })).toBe(false);
+    expect(can([federation('FEDERATION_ADMIN')], 'tournament:update', { userId: USER, ownerId: null })).toBe(true);
+    expect(
+      can([organizer], 'tournament:update', { userId: USER, tournamentId: TOURNAMENT_A, ownerId: null }),
+    ).toBe(true);
+  });
+
+  it('un rol de ámbito de torneo no alcanza un recurso sin torneo', () => {
+    expect(can([inTournament('ORGANIZER', TOURNAMENT_A)], 'game:manage', { userId: USER, ownerId: OTHER })).toBe(false);
   });
 
   it('ser el creador no basta sin un rol con el permiso', () => {
