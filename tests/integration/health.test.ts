@@ -3,6 +3,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { prisma } from '../../src/lib/prisma.js';
 import { redisHealth } from '../../src/lib/redis.js';
+import { healthRepository } from '../../src/modules/health/health.repository.js';
 
 const app = createApp();
 
@@ -40,7 +41,7 @@ describe('salud y rutas base (RNF-12)', () => {
   });
 
   it('responde 503 si la base de datos no responde', async () => {
-    const spy = vi.spyOn(prisma, '$queryRaw').mockRejectedValueOnce(new Error('caída simulada'));
+    const spy = vi.spyOn(healthRepository, 'ping').mockRejectedValueOnce(new Error('caída simulada'));
     const res = await request(app).get('/api/v1/health').expect(503);
     expect(res.body.database).toBe('down');
     spy.mockRestore();

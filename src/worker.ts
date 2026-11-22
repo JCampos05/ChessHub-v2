@@ -1,20 +1,15 @@
 import { logger } from './lib/logger.js';
 import { prisma } from './lib/prisma.js';
-import { closeDomainEventQueue, closeNotificationQueue } from './lib/queue.js';
 import { closeRedis } from './lib/redis.js';
-import { startEventConsumer } from './modules/events/event.consumer.js';
-import { startEventSweeper } from './modules/events/event.sweeper.js';
-import { startNotificationConsumer } from './modules/notifications/notification.consumer.js';
+import { startWorkers, stopWorkers } from './worker-runtime.js';
 
 // Proceso independiente que consume la cola de notificaciones y la de eventos de dominio, y barre los eventos pendientes (pnpm worker)
-await startNotificationConsumer();
-await startEventConsumer();
-const sweeper = startEventSweeper();
+await startWorkers();
 logger.info('Trabajador en marcha');
 
 let closing = false;
 
-// Cierre ordenado: detiene el barrido, deja de consumir, espera el trabajo en curso y cierra Redis y Prisma
+// Cierre ordenado: detiene los trabajadores, espera el trabajo en curso y cierra Redis y Prisma
 async function shutdown(signal: string): Promise<void> {
   if (closing) return;
   closing = true;
@@ -26,9 +21,7 @@ async function shutdown(signal: string): Promise<void> {
   }, 10_000);
   forced.unref();
 
-  await sweeper.stop();
-  await closeNotificationQueue();
-  await closeDomainEventQueue();
+  await stopWorkers();
   await closeRedis();
   await prisma.$disconnect();
   process.exit(0);

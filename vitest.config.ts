@@ -28,7 +28,8 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/**/*.ts'],
-      exclude: ['src/server.ts', 'src/generated/**'],
+      // Los puntos de entrada solo cablean señales del proceso; la lógica que arrancan se mide en worker-runtime.ts
+      exclude: ['src/server.ts', 'src/worker.ts', 'src/generated/**'],
       thresholds: {
         lines: 70,
         functions: 70,
