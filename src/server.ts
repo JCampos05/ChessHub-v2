@@ -2,8 +2,10 @@ import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { logger } from './lib/logger.js';
 import { prisma } from './lib/prisma.js';
-import { closeNotificationQueue } from './lib/queue.js';
+import { closeDomainEventQueue, closeNotificationQueue } from './lib/queue.js';
 import { closeRedis } from './lib/redis.js';
+import { startEventConsumer } from './modules/events/event.consumer.js';
+import { startEventSweeper, type EventSweeper } from './modules/events/event.sweeper.js';
 import { startNotificationConsumer } from './modules/notifications/notification.consumer.js';
 
 const app = createApp();
@@ -11,9 +13,12 @@ const server = app.listen(env.PORT, () => {
   logger.info({ port: env.PORT, env: env.NODE_ENV }, 'Servidor escuchando');
 });
 
-// Consumidor integrado: con WORKER_ENABLED=false otro proceso (pnpm worker) atiende la cola
+// Consumidores integrados: con WORKER_ENABLED=false otro proceso (pnpm worker) atiende las colas
+let sweeper: EventSweeper | undefined;
 if (env.WORKER_ENABLED) {
   await startNotificationConsumer();
+  await startEventConsumer();
+  sweeper = startEventSweeper();
 }
 
 let closing = false;
@@ -31,7 +36,9 @@ async function shutdown(signal: string): Promise<void> {
   forced.unref();
 
   server.close(async () => {
+    await sweeper?.stop();
     await closeNotificationQueue();
+    await closeDomainEventQueue();
     await closeRedis();
     await prisma.$disconnect();
     process.exit(0);

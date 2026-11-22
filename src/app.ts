@@ -8,9 +8,11 @@ import { errorHandler } from './middlewares/error-handler.js';
 import { notFoundHandler } from './middlewares/not-found.js';
 import { globalRateLimiter } from './middlewares/rate-limit.js';
 import { requestId } from './middlewares/request-id.js';
+import { auditRouter } from './modules/audit/audit.routes.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { categoryRouter } from './modules/categories/category.routes.js';
 import { rootInfo } from './modules/health/health.controller.js';
+import { eventRouter } from './modules/events/event.routes.js';
 import { gameRouter } from './modules/games/game.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
 import { notificationRouter } from './modules/notifications/notification.routes.js';
@@ -53,6 +55,9 @@ export function createApp(): Express {
   app.use('/api/v1/pairings', pairingRouter);
   app.use('/api/v1/partidas', gameRouter);
   app.use('/api/v1/games', gameRouter);
+  app.use('/api/v1/audit-logs', auditRouter);
+  app.use('/api/v1/eventos', eventRouter);
+  app.use('/api/v1/events', eventRouter);
   app.use('/api/v1/notificaciones', notificationRouter);
   app.use('/api/v1/notifications', notificationRouter);
 

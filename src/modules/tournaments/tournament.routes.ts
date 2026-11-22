@@ -4,6 +4,7 @@ import { authorize } from '../../middlewares/authorize.js';
 import { uuidParam, validateBody, validateQuery } from '../../shared/validate.js';
 import { registrationRouter } from '../registrations/registration.routes.js';
 import { roundGenerationController } from '../rounds/round-generation.controller.js';
+import { summaryController } from '../summaries/summary.controller.js';
 import { authorizeOnTournament, tournamentFromParam } from './tournament.context.js';
 import { tournamentController } from './tournament.controller.js';
 import { tournamentStateController } from './state/tournament-state.controller.js';
@@ -48,6 +49,9 @@ for (const [name, state] of Object.entries(STATE_ROUTES)) {
 
 // Historial de cambios de estado: lo lee cualquier usuario autenticado
 tournamentRouter.get( ['/:id/historial-estados', '/:id/status-history'], uuidParam('id'), validateQuery(stateHistoryQuerySchema), tournamentStateController.history );
+
+// Resumen del torneo (proyección de lectura): lo lee cualquier usuario autenticado
+tournamentRouter.get(['/:id/resumen', '/:id/summary'], uuidParam('id'), summaryController.get);
 
 // Categorías del torneo
 tournamentRouter.get(['/:id/categorias', '/:id/categories'], uuidParam('id'), tournamentController.listCategories);
