@@ -2,12 +2,9 @@ import { prisma } from '../../../lib/prisma.js';
 import { toSkipTake } from '../../../shared/pagination.js';
 import { roundProgressRepository } from '../../rounds/round-progress.repository.js';
 import type { TournamentStatusCode } from '../tournament-status.js';
-import { runWithTournamentLocked, type Tx } from '../tournament-lock.js';
+import type { Tx } from '../tournament-lock.js';
 
 export const tournamentStateRepository = {
-  // Una transición se serializa con las demás operaciones del torneo (ver tournament-lock.ts)
-  runLocked: runWithTournamentLocked,
-
   findTournament(tx: Tx, id: string) {
     return tx.tournament.findUnique({ where: { id } });
   },

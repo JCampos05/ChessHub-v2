@@ -2,6 +2,7 @@ import { decideTransition, type TransitionFacts } from '../../../domain/state-ma
 import { cache } from '../../../lib/cache.js';
 import { logger } from '../../../lib/logger.js';
 import { getNotificationQueue } from '../../../lib/queue.js';
+import { runTracked } from '../../../lib/unit-of-work.js';
 import { AppError, notFound, queueUnavailable } from '../../../shared/errors.js';
 import { paginate } from '../../../shared/pagination.js';
 import { toStateChangeDto } from './tournament-state.dto.js';
@@ -70,7 +71,9 @@ export const tournamentStateService = {
     reason: string | undefined,
     actorId: string,
   ): Promise<TournamentDto> {
-    const updated = await repo.runLocked(tournamentId, async (tx) => {
+    // El estado, el historial, la bitácora y el evento se confirman juntos; la notificación se encola al final
+    // dentro de la misma transacción, así que si la cola falla no queda rastro de nada
+    const updated = await runTracked({ lockTournamentId: tournamentId, actorId }, async ({ tx, audit, emit }) => {
       const tournament = await repo.findTournament(tx, tournamentId);
       if (!tournament?.isActive) throw notFound('El torneo no existe');
 
@@ -79,12 +82,26 @@ export const tournamentStateService = {
       const decision = decideTransition(from, to, facts);
       if (!decision.ok) throw new AppError(422, decision.code, decision.message);
 
+      let closedRoundId: string | undefined;
       if (openRound) {
         if (decision.roundEffect === 'START_ROUND') await repo.startRound(tx, openRound.id, openRound.startedAt ?? new Date());
-        if (decision.roundEffect === 'CLOSE_ROUND') await repo.finishRound(tx, openRound.id);
+        if (decision.roundEffect === 'CLOSE_ROUND') {
+          await repo.finishRound(tx, openRound.id);
+          closedRoundId = openRound.id;
+        }
       }
       const saved = await repo.updateStatus(tx, tournamentId, to);
       const change = await repo.createChange(tx, { tournamentId, from, to, changedById: actorId, reason });
+
+      await audit({
+        action: 'STATE_CHANGE',
+        entityType: 'tournament',
+        entityId: tournamentId,
+        before: { status: from },
+        after: { status: to, reason: reason ?? null, ...(closedRoundId === undefined ? {} : { closedRoundId }) },
+      });
+      await emit({ type: 'tournament.state_changed', aggregateId: tournamentId, data: { tournamentId, from, to, closedRoundId } });
+
       await enqueueNotification(change.id, tournamentId);
       return saved;
     });

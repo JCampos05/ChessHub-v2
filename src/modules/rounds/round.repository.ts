@@ -1,23 +1,25 @@
 import type { Prisma } from '../../generated/prisma/client.js';
 import { prisma } from '../../lib/prisma.js';
 import { toSkipTake } from '../../shared/pagination.js';
+import type { Tx } from '../tournaments/tournament-lock.js';
 import type { ListRoundsQuery } from './round.schemas.js';
 
 export const roundRepository = {
-  create(data: Prisma.RoundUncheckedCreateInput) {
-    return prisma.round.create({ data });
+  // Las escrituras y las lecturas previas aceptan la transacción de la operación
+  create(data: Prisma.RoundUncheckedCreateInput, db: Tx = prisma) {
+    return db.round.create({ data });
   },
 
-  findById(id: string) {
-    return prisma.round.findUnique({ where: { id } });
+  findById(id: string, db: Tx = prisma) {
+    return db.round.findUnique({ where: { id } });
   },
 
-  findByNumber(tournamentId: string, number: number) {
-    return prisma.round.findUnique({ where: { tournamentId_number: { tournamentId, number } } });
+  findByNumber(tournamentId: string, number: number, db: Tx = prisma) {
+    return db.round.findUnique({ where: { tournamentId_number: { tournamentId, number } } });
   },
 
-  update(id: string, data: Prisma.RoundUncheckedUpdateInput) {
-    return prisma.round.update({ where: { id }, data });
+  update(id: string, data: Prisma.RoundUncheckedUpdateInput, db: Tx = prisma) {
+    return db.round.update({ where: { id }, data });
   },
 
   async list(query: ListRoundsQuery) {

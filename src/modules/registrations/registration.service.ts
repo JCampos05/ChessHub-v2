@@ -1,5 +1,7 @@
 import { ageOn } from '../../domain/age/age.js';
+import { registrationSnapshot } from '../../domain/audit/snapshots.js';
 import { cache } from '../../lib/cache.js';
+import { runTracked } from '../../lib/unit-of-work.js';
 import { conflict, notFound, referenceNotFound } from '../../shared/errors.js';
 import { fromDateOnly } from '../../shared/dates.js';
 import { paginate } from '../../shared/pagination.js';
@@ -55,11 +57,35 @@ export const registrationService = {
     }
 
     try {
-      const result = await registrationRepository.reserveAndCreate({
-        tournamentId,
-        categoryId: input.categoryId,
-        playerId: input.playerId,
-        createdById: userId,
+      // Cupo, folio, inscripción, bitácora y evento se confirman juntos; un rechazo no escribe nada
+      const result = await runTracked({ actorId: userId }, async ({ tx, audit, emit }) => {
+        const reserved = await registrationRepository.reserveAndCreate(tx, {
+          tournamentId,
+          categoryId: input.categoryId,
+          playerId: input.playerId,
+          createdById: userId,
+        });
+        if (!reserved.ok) return reserved;
+
+        const { registration } = reserved;
+        await audit({
+          action: 'CREATE',
+          entityType: 'registration',
+          entityId: registration.id,
+          after: registrationSnapshot(registration),
+        });
+        await emit({
+          type: 'registration.created',
+          aggregateId: registration.id,
+          data: {
+            tournamentId,
+            registrationId: registration.id,
+            playerId: registration.playerId,
+            categoryId: registration.categoryId,
+            folio: registration.folio,
+          },
+        });
+        return reserved;
       });
       if (!result.ok) throw result.reason === 'FULL' ? full() : closed();
       await cache.bump(TOURNAMENT_CACHE_RESOURCE);
@@ -83,9 +109,31 @@ export const registrationService = {
       throw conflict('TOURNAMENT_NOT_EDITABLE', 'El torneo ya terminó o fue cancelado y no admite cambios');
     }
     await requireRegistration(tournamentId, id);
-    // Cancelar de nuevo no libera otro cupo: la operación es idempotente
-    if (await registrationRepository.cancel(tournamentId, id, userId)) await cache.bump(TOURNAMENT_CACHE_RESOURCE);
-    return toRegistrationDto(await requireRegistration(tournamentId, id));
+
+    // Cancelar de nuevo no libera otro cupo: la operación es idempotente y no deja bitácora ni evento
+    const { row, changed } = await runTracked({ actorId: userId }, async ({ tx, audit, emit }) => {
+      const before = await registrationRepository.findInTournament(tournamentId, id, tx);
+      if (!before) throw notFound('La inscripción no existe');
+      if (!(await registrationRepository.cancel(tx, tournamentId, id, userId))) return { row: before, changed: false };
+
+      const after = await registrationRepository.findInTournament(tournamentId, id, tx);
+      if (!after) throw notFound('La inscripción no existe');
+      await audit({
+        action: 'STATE_CHANGE',
+        entityType: 'registration',
+        entityId: id,
+        before: registrationSnapshot(before),
+        after: registrationSnapshot(after),
+      });
+      await emit({
+        type: 'registration.cancelled',
+        aggregateId: id,
+        data: { tournamentId, registrationId: id, playerId: after.playerId },
+      });
+      return { row: after, changed: true };
+    });
+    if (changed) await cache.bump(TOURNAMENT_CACHE_RESOURCE);
+    return toRegistrationDto(row);
   },
 
   async confirmPayment(tournamentId: string, id: string, userId: string): Promise<RegistrationDto> {
@@ -94,9 +142,29 @@ export const registrationService = {
     if (current.status === 'CANCELLED') {
       throw conflict('REGISTRATION_CANCELLED', 'La inscripción está cancelada y no admite pagos');
     }
-    if (!(await registrationRepository.confirmPayment(tournamentId, id, userId))) {
-      throw conflict('PAYMENT_ALREADY_CONFIRMED', 'El pago de esta inscripción ya fue confirmado');
-    }
-    return toRegistrationDto(await requireRegistration(tournamentId, id));
+
+    return runTracked({ actorId: userId }, async ({ tx, audit, emit }) => {
+      const before = await registrationRepository.findInTournament(tournamentId, id, tx);
+      if (!before) throw notFound('La inscripción no existe');
+      if (!(await registrationRepository.confirmPayment(tx, tournamentId, id, userId))) {
+        throw conflict('PAYMENT_ALREADY_CONFIRMED', 'El pago de esta inscripción ya fue confirmado');
+      }
+
+      const after = await registrationRepository.findInTournament(tournamentId, id, tx);
+      if (!after) throw notFound('La inscripción no existe');
+      await audit({
+        action: 'UPDATE',
+        entityType: 'registration',
+        entityId: id,
+        before: registrationSnapshot(before),
+        after: registrationSnapshot(after),
+      });
+      await emit({
+        type: 'tournament.structure_changed',
+        aggregateId: tournamentId,
+        data: { tournamentId, entityType: 'registration', entityId: id, action: 'PAYMENT_CONFIRMED' },
+      });
+      return toRegistrationDto(after);
+    });
   },
 };

@@ -28,7 +28,7 @@ const PAYLOAD_FIELDS: Readonly<Record<EventType, readonly string[]>> = {
   'tournament.state_changed': ['tournamentId', 'from', 'to', 'closedRoundId'],
   'registration.created': ['tournamentId', 'registrationId', 'playerId', 'categoryId', 'folio'],
   'registration.cancelled': ['tournamentId', 'registrationId', 'playerId'],
-  'round.generated': ['tournamentId', 'roundId', 'roundNumber', 'pairingCount', 'closedPreviousRound'],
+  'round.generated': ['tournamentId', 'roundId', 'roundNumber', 'pairingCount', 'closedPreviousRound', 'origin'],
   'game.result_recorded': [
     'tournamentId',
     'roundId',

@@ -3,18 +3,19 @@ import { prisma } from '../../lib/prisma.js';
 import { toDateOnly } from '../../shared/dates.js';
 import { toSkipTake } from '../../shared/pagination.js';
 import type { ListTournamentsQuery } from './tournament.schemas.js';
+import type { Tx } from './tournament-lock.js';
 
 export const tournamentRepository = {
-  create(data: Prisma.TournamentUncheckedCreateInput) {
-    return prisma.tournament.create({ data });
+  create(data: Prisma.TournamentUncheckedCreateInput, db: Tx = prisma) {
+    return db.tournament.create({ data });
   },
 
-  findById(id: string) {
-    return prisma.tournament.findUnique({ where: { id } });
+  findById(id: string, db: Tx = prisma) {
+    return db.tournament.findUnique({ where: { id } });
   },
 
-  update(id: string, data: Prisma.TournamentUncheckedUpdateInput) {
-    return prisma.tournament.update({ where: { id }, data });
+  update(id: string, data: Prisma.TournamentUncheckedUpdateInput, db: Tx = prisma) {
+    return db.tournament.update({ where: { id }, data });
   },
 
   async list(query: ListTournamentsQuery) {
@@ -59,16 +60,18 @@ export const tournamentRepository = {
     });
   },
 
-  // Vincular dos veces la misma categoría no falla
-  linkCategory(tournamentId: string, categoryId: string) {
-    return prisma.tournamentCategory.upsert({
-      where: { tournamentId_categoryId: { tournamentId, categoryId } },
-      create: { tournamentId, categoryId },
-      update: {},
-    });
+  async linkedCategoryIds(tournamentId: string, db: Tx = prisma): Promise<string[]> {
+    const links = await db.tournamentCategory.findMany({ where: { tournamentId }, select: { categoryId: true } });
+    return links.map((link) => link.categoryId);
   },
 
-  async unlinkCategory(tournamentId: string, categoryId: string): Promise<void> {
-    await prisma.tournamentCategory.deleteMany({ where: { tournamentId, categoryId } });
+  createLink(tournamentId: string, categoryId: string, db: Tx = prisma) {
+    return db.tournamentCategory.create({ data: { tournamentId, categoryId } });
+  },
+
+  // Devuelve cuántos vínculos se quitaron (0 si no existía)
+  async deleteLink(tournamentId: string, categoryId: string, db: Tx = prisma): Promise<number> {
+    const { count } = await db.tournamentCategory.deleteMany({ where: { tournamentId, categoryId } });
+    return count;
   },
 };

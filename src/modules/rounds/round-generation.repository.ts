@@ -1,13 +1,9 @@
 import type { PlannedPairing } from '../../domain/swiss/pair.js';
-import { runWithTournamentLocked, type Tx } from '../tournaments/tournament-lock.js';
+import type { Tx } from '../tournaments/tournament-lock.js';
 
 export type { Tx };
 
-export const roundGenerationRepository = {
-  // Dos generaciones del mismo torneo se serializan con su candado (ver tournament-lock.ts)
-  runLocked: runWithTournamentLocked,
-
-  findTournament(tx: Tx, id: string) {
+export const roundGenerationRepository = {  findTournament(tx: Tx, id: string) {
     return tx.tournament.findUnique({ where: { id } });
   },
 

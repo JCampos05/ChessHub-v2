@@ -1,27 +1,29 @@
 import type { Prisma } from '../../generated/prisma/client.js';
 import { prisma } from '../../lib/prisma.js';
 import { toSkipTake } from '../../shared/pagination.js';
+import type { Tx } from '../tournaments/tournament-lock.js';
 import type { ListGamesQuery } from './game.schemas.js';
 
 export const gameRepository = {
-  create(data: Prisma.GameUncheckedCreateInput) {
-    return prisma.game.create({ data });
+  // Las escrituras y las lecturas previas aceptan la transacción de la operación
+  create(data: Prisma.GameUncheckedCreateInput, db: Tx = prisma) {
+    return db.game.create({ data });
   },
 
-  findById(id: string) {
-    return prisma.game.findUnique({ where: { id } });
+  findById(id: string, db: Tx = prisma) {
+    return db.game.findUnique({ where: { id } });
   },
 
-  update(id: string, data: Prisma.GameUncheckedUpdateInput) {
-    return prisma.game.update({ where: { id }, data });
+  update(id: string, data: Prisma.GameUncheckedUpdateInput, db: Tx = prisma) {
+    return db.game.update({ where: { id }, data });
   },
 
-  findPairing(id: string) {
-    return prisma.pairing.findUnique({ where: { id } });
+  findPairing(id: string, db: Tx = prisma) {
+    return db.pairing.findUnique({ where: { id } });
   },
 
-  findPlayers(ids: string[]) {
-    return prisma.player.findMany({ where: { id: { in: ids } }, select: { id: true, status: true } });
+  findPlayers(ids: string[], db: Tx = prisma) {
+    return db.player.findMany({ where: { id: { in: ids } }, select: { id: true, status: true } });
   },
 
   async list(query: ListGamesQuery) {

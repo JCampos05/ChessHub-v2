@@ -1,11 +1,13 @@
+import { roundSnapshot } from '../../domain/audit/snapshots.js';
 import { resolveRating, type RatingRecord } from '../../domain/ratings/resolve.js';
+import { runTracked, type Tracker } from '../../lib/unit-of-work.js';
 import { NoValidPairingError, pairRound, type SwissPlayer } from '../../domain/swiss/pair.js';
 import type { PlayedPairing } from '../../domain/swiss/scores.js';
 import { conflict, notFound } from '../../shared/errors.js';
 import { toPairingDto, type PairingDto } from '../pairings/pairing.dto.js';
 import { isFrozen } from '../tournaments/tournament-status.js';
 import { toRoundDto, type RoundDto } from './round.dto.js';
-import { roundGenerationRepository as repo, type Tx } from './round-generation.repository.js';
+import { roundGenerationRepository as repo } from './round-generation.repository.js';
 
 export interface GeneratedRound extends RoundDto {
   pairings: PairingDto[];
@@ -25,7 +27,7 @@ const toHistory = (pairings: PairingWithGame[]): PlayedPairing[] =>
     result: p.blackPlayerId === null ? 'PENDING' : outcomeOf(p),
   }));
 
-async function generate(tx: Tx, tournamentId: string): Promise<GeneratedRound> {
+async function generate({ tx, audit, emit }: Tracker, tournamentId: string): Promise<GeneratedRound> {
   const tournament = await repo.findTournament(tx, tournamentId);
   if (!tournament?.isActive) throw notFound('El torneo no existe');
   if (isFrozen(tournament.status)) {
@@ -112,16 +114,35 @@ async function generate(tx: Tx, tournamentId: string): Promise<GeneratedRound> {
   }
 
   // Todo lo siguiente ocurre en la misma transacción: si algo falla, no queda nada a medias
-  if (last && last.status !== 'FINISHED') await repo.closeRound(tx, tournamentId, last.number);
+  const closedPreviousRound = Boolean(last && last.status !== 'FINISHED');
+  if (last && closedPreviousRound) await repo.closeRound(tx, tournamentId, last.number);
   const round = await repo.createRound(tx, tournamentId, number);
   const created = [];
   for (const pairing of planned) created.push(await repo.createPairing(tx, tournamentId, number, pairing));
+
+  // Una sola fila de bitácora por generación, sin importar cuántas mesas se crearon
+  await audit({
+    action: 'CREATE',
+    entityType: 'round',
+    entityId: round.id,
+    after: {
+      ...roundSnapshot(round),
+      pairingCount: created.length,
+      closedPreviousRound,
+      tables: created.map((p) => ({ board: p.board, whitePlayerId: p.whitePlayerId, blackPlayerId: p.blackPlayerId })),
+    },
+  });
+  await emit({
+    type: 'round.generated',
+    aggregateId: round.id,
+    data: { tournamentId, roundId: round.id, roundNumber: number, pairingCount: created.length, closedPreviousRound },
+  });
 
   return { ...toRoundDto(round), pairings: created.map(toPairingDto) };
 }
 
 export const roundGenerationService = {
   generate(tournamentId: string): Promise<GeneratedRound> {
-    return repo.runLocked(tournamentId, (tx) => generate(tx, tournamentId));
+    return runTracked({ lockTournamentId: tournamentId }, (tracker) => generate(tracker, tournamentId));
   },
 };

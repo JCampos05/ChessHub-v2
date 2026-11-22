@@ -1,6 +1,7 @@
 import type { Prisma } from '../../generated/prisma/client.js';
 import { prisma } from '../../lib/prisma.js';
 import { toSkipTake } from '../../shared/pagination.js';
+import type { Tx } from '../tournaments/tournament-lock.js';
 import type { ListPairingsQuery } from './pairing.schemas.js';
 
 export interface PairingSlot {
@@ -17,47 +18,41 @@ type Pairing = NonNullable<Awaited<ReturnType<typeof prisma.pairing.findUnique>>
 export type WriteResult = { ok: true; pairing: Pairing } | { ok: false; conflict: SlotConflict };
 
 export const pairingRepository = {
-  findById(id: string) {
-    return prisma.pairing.findUnique({ where: { id } });
+  findById(id: string, db: Tx = prisma) {
+    return db.pairing.findUnique({ where: { id } });
   },
 
-  // Crea o modifica un emparejamiento serializando las escrituras de su ronda.
-  // Prisma no expone FOR UPDATE: se bloquea la ronda para que dos escrituras simultáneas no asignen al mismo jugador a dos mesas
-  writeInRound(slot: PairingSlot, excludeId: string | null): Promise<WriteResult> {
-    return prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`
-        SELECT id FROM rounds
-        WHERE tournament_id = ${slot.tournamentId}::uuid AND number = ${slot.roundNumber} FOR UPDATE`;
+  // Crea o modifica un emparejamiento. La operación corre con el candado del torneo (ver unit-of-work.ts),
+  // así que dos escrituras simultáneas no pueden asignar al mismo jugador a dos mesas
+  async writeInRound(tx: Tx, slot: PairingSlot, excludeId: string | null): Promise<WriteResult> {
+    const others: Prisma.PairingWhereInput = {
+      tournamentId: slot.tournamentId,
+      roundNumber: slot.roundNumber,
+      ...(excludeId ? { id: { not: excludeId } } : {}),
+    };
 
-      const others: Prisma.PairingWhereInput = {
-        tournamentId: slot.tournamentId,
-        roundNumber: slot.roundNumber,
-        ...(excludeId ? { id: { not: excludeId } } : {}),
-      };
+    const boardTaken = await tx.pairing.findFirst({ where: { ...others, board: slot.board }, select: { id: true } });
+    if (boardTaken) return { ok: false, conflict: 'BOARD_TAKEN' };
 
-      const boardTaken = await tx.pairing.findFirst({ where: { ...others, board: slot.board }, select: { id: true } });
-      if (boardTaken) return { ok: false, conflict: 'BOARD_TAKEN' } as const;
-
-      const playerIds = slot.blackPlayerId ? [slot.whitePlayerId, slot.blackPlayerId] : [slot.whitePlayerId];
-      const playerTaken = await tx.pairing.findFirst({
-        where: { ...others, OR: [{ whitePlayerId: { in: playerIds } }, { blackPlayerId: { in: playerIds } }] },
-        select: { id: true },
-      });
-      if (playerTaken) return { ok: false, conflict: 'PLAYER_ALREADY_PAIRED' } as const;
-
-      const pairing = excludeId
-        ? await tx.pairing.update({ where: { id: excludeId }, data: slot })
-        : await tx.pairing.create({ data: slot });
-      return { ok: true, pairing } as const;
+    const playerIds = slot.blackPlayerId ? [slot.whitePlayerId, slot.blackPlayerId] : [slot.whitePlayerId];
+    const playerTaken = await tx.pairing.findFirst({
+      where: { ...others, OR: [{ whitePlayerId: { in: playerIds } }, { blackPlayerId: { in: playerIds } }] },
+      select: { id: true },
     });
+    if (playerTaken) return { ok: false, conflict: 'PLAYER_ALREADY_PAIRED' };
+
+    const pairing = excludeId
+      ? await tx.pairing.update({ where: { id: excludeId }, data: slot })
+      : await tx.pairing.create({ data: slot });
+    return { ok: true, pairing };
   },
 
-  setActive(id: string, isActive: boolean) {
-    return prisma.pairing.update({ where: { id }, data: { isActive } });
+  setActive(tx: Tx, id: string, isActive: boolean) {
+    return tx.pairing.update({ where: { id }, data: { isActive } });
   },
 
-  findPlayers(ids: string[]) {
-    return prisma.player.findMany({ where: { id: { in: ids } }, select: { id: true, status: true } });
+  findPlayers(ids: string[], db: Tx = prisma) {
+    return db.player.findMany({ where: { id: { in: ids } }, select: { id: true, status: true } });
   },
 
   async list(query: ListPairingsQuery) {
