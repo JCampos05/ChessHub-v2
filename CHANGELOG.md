@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.3.0-e3.2]
+
+### Agregado
+- Resultados de partidas: `PUT` y `PATCH /partidas/:id/resultado` (alias `/games/:id/result`) con `{ result, version?, reason? }`. El resultado admite `1-0`, `0-1`, `1/2-1/2`, `blancas`, `negras`, `tablas` o el codigo. Requiere `game:manage` sobre el torneo.
+- Control optimista con la columna `version` de `games`: cada resultado o correccion la incrementa y una version desactualizada responde 409 `VERSION_CONFLICT`. Peticiones simultaneas sobre la misma partida no se pisan.
+- Correccion de resultados con historial: `GET /partidas/:id/historial-resultados` (alias `/games/:id/result-history`). Corregir con la ronda terminada responde 409 `ROUND_NOT_IN_PROGRESS`.
+- `GET /partidas/pendientes` (alias `/games/pending`): partidas sin resultado de rondas en curso dentro del ambito del usuario.
+- Bitacora de auditoria inmutable (`audit_logs`) con actor, accion, entidad, estado anterior y posterior, identificador de la peticion e IP, y `GET /audit-logs` con filtros `entidad`, `entidadId`, `actorId`, `accion`, `desde` y `hasta`. Cubre torneos, vinculo de categorias, inscripciones, pagos, rondas, emparejamientos, partidas y cambios de estado.
+- Triggers de solo insercion en `audit_logs` y `game_result_history`: `UPDATE` y `DELETE` se rechazan. `TRUNCATE` no se bloquea; en produccion el usuario de la aplicacion no debe ser dueno de las tablas ni tener ese privilegio.
+- Eventos de dominio con patron outbox (`domain_events`) y `GET /eventos` (alias `/events`) con filtros `type`, `aggregateId`, `desde`, `hasta` y `processed`. El evento se inserta en la misma transaccion que el cambio y se encola despues del commit.
+- Consumidor idempotente de eventos sobre BullMQ, con reintentos y espera exponencial, y barrido periodico de eventos sin procesar.
+- Proyeccion de lectura `tournament_summaries` y `GET /torneos/:id/resumen` (alias `/tournaments/:id/summary`), eventualmente consistente.
+- Unidad de trabajo atomica: el cambio, la bitacora y el evento se confirman o se revierten juntos; el contexto de la peticion (actor, identificador, IP) viaja por `AsyncLocalStorage`.
+- `/audit-logs` y `/eventos` solo para el ambito federativo (SUPER_ADMIN y FEDERATION_ADMIN); un permiso limitado a un torneo responde 403 `OUT_OF_SCOPE`.
+- Variables `EVENT_ATTEMPTS`, `EVENT_BACKOFF_MS`, `EVENT_SWEEP_INTERVAL_MS`, `EVENT_SWEEP_MIN_AGE_MS` y `EVENT_SWEEP_BATCH`.
+- Codigos `ROUND_NOT_IN_PROGRESS` y `VERSION_CONFLICT` (409).
+- Migracion `results_events_audit`: tablas `game_result_history`, `domain_events`, `audit_logs` y `tournament_summaries`, columna `games.version` y triggers de solo insercion.
+- Pruebas de cobertura de la bitacora por operacion, reversion con fallos forzados en eventos, bitacora e historial, inmutabilidad, privacidad (sin datos personales en bitacora, eventos ni respuestas), aislamiento por ambito y consumidor contra un Redis real.
+
+### Cambiado
+- La comprobacion de salud consulta la base con la API de Prisma, sin SQL crudo.
+- El arranque y el cierre de los consumidores quedan en `src/worker-runtime.ts`; `server.ts` y `worker.ts` solo conectan procesos y senales y se excluyen de la medicion de cobertura junto con el cliente generado de Prisma.
+- Cobertura global de 96 % de sentencias y de 92 % de ramas, con la logica de `src/domain/` por encima de 90 % de ramas en cada carpeta.
+- El script `pnpm smoke` evalua el entregable e3.2.
+
 ## [0.3.0-e3.1]
 
 ### Agregado

@@ -61,7 +61,7 @@ docker compose up -d --build api
 |---|---|
 | `pnpm dev` | Servidor con recarga |
 | `pnpm build` / `pnpm start` | Compila y ejecuta `dist/` |
-| `pnpm worker` / `pnpm worker:start` | Consumidor de notificaciones sin servidor HTTP (con `tsx` o desde `dist/`) |
+| `pnpm worker` / `pnpm worker:start` | Consumidores de notificaciones y de eventos sin servidor HTTP (con `tsx` o desde `dist/`) |
 | `pnpm typecheck` | Verificacion de tipos |
 | `pnpm test` | Pruebas unitarias y de integracion |
 | `pnpm test:cov` | Pruebas con cobertura (umbral 70 %) |
@@ -85,6 +85,8 @@ La prueba de rendimiento (`tests/integration/read-performance.test.ts`) carga 50
 
 El flujo `.github/workflows/ci.yml` se ejecuta en cada push, etiqueta `v*` y pull request: levanta PostgreSQL 16 y Redis 7 (con `TEST_REDIS_URL` corre la prueba de la cola BullMQ real; sin esa variable se omite), instala con `pnpm install --frozen-lockfile`, genera el cliente de Prisma y corre `pnpm typecheck`, `pnpm test:cov` (umbral global de 70 %) y `pnpm build`; ademas construye la imagen de Docker. Para reproducirlo en local basta con `pnpm typecheck && pnpm test:cov && pnpm build`.
 
+**Cobertura:** el umbral global es de 70 % y la logica pura de `src/domain/` se mantiene por encima de 90 % de ramas en cada carpeta. La medicion excluye `src/server.ts`, `src/worker.ts` y el cliente generado de Prisma (`src/generated/`): los dos primeros solo conectan procesos y senales, y su logica vive en `src/worker-runtime.ts`, que si se mide.
+
 ## Estructura
 
 ```
@@ -94,10 +96,11 @@ src/
   shared/        errores, validacion, paginacion
   middlewares/   autenticacion, limite de peticiones, errores
   domain/        logica pura (coincidencia de nombres, edad, cache, permisos, emparejamiento suizo, desempates)
-  modules/       auth, users, players, categories, tournaments, registrations, rounds, pairings, games, notifications, health
+  modules/       auth, users, players, categories, tournaments, registrations, rounds, pairings, games, notifications, audit, events, summaries, health
   app.ts         createApp()
   server.ts      arranque y cierre ordenado
-  worker.ts      consumidor de notificaciones independiente
+  worker.ts      consumidores independientes (notificaciones y eventos)
+  worker-runtime.ts  arranque y cierre de los consumidores y del barrido de eventos
 prisma/          esquema, migraciones y semilla
 tests/           unit e integration
 scripts/         pruebas de humo
@@ -181,6 +184,44 @@ Alias en ingles: `/players/:id/ratings`.
 - **Sistemas y ritmos:** `FIDE`, `NATIONAL` y `STATE` (este ultimo lleva `stateCode`, de 2 a 5 letras) en `STANDARD`, `RAPID` y `BLITZ`. El historial solo crece: corregir un valor es registrar otro con vigencia posterior. Un duplicado exacto responde 409 `RATING_DUPLICATE`.
 - **Rating del torneo:** `ratingSystem` (por omision `FIDE`), `ratingPace` (`STANDARD`) y `ratingStateCode` indican con que rating se siembra y empareja. Si el jugador no tiene el preferido se usa FIDE, luego nacional y luego estatal del mismo ritmo; en ritmo estandar, como ultimo recurso, la columna `ratingElo`.
 - **Desempates:** `domain/tiebreaks` incluye Buchholz, corte 1, mediano 1, Sonneborn-Berger, victorias, victorias con negras, enfrentamiento directo y progresivo; `rankStandings` los aplica en el orden que se le indique.
+
+### Resultados de partidas
+
+| Metodo y ruta | Permiso | Descripcion |
+|---|---|---|
+| `PUT /api/v1/partidas/:id/resultado` (tambien `PATCH`) | `game:manage` sobre el torneo | Registra o corrige el resultado con `{ result, version?, reason? }`; responde 200 con la partida y su `version` |
+| `GET /api/v1/partidas/:id/historial-resultados` | autenticado | Historial paginado de resultados, con quien lo cambio, el motivo y si fue una correccion |
+| `GET /api/v1/partidas/pendientes` | autenticado | Partidas sin resultado de rondas en curso, dentro del ambito del usuario; filtro `tournamentId` |
+
+Alias en ingles: `/games/:id/result`, `/games/:id/result-history` y `/games/pending`. El campo `result` admite `1-0`, `0-1`, `1/2-1/2`, `blancas`, `negras`, `tablas` o el codigo; tambien se aceptan `resultado` y `motivo`.
+
+- **Version:** cada partida empieza en `version` 1 y cada resultado o correccion la incrementa. Si se envia `version` y ya cambio, responde 409 `VERSION_CONFLICT`; dos peticiones simultaneas nunca se pisan.
+- **Correccion:** cambiar un resultado ya registrado queda en el historial con `isCorrection`. Solo se registra o corrige mientras la ronda esta en curso; si ya termino responde 409 `ROUND_NOT_IN_PROGRESS`.
+- **Ambito:** un usuario sin permiso sobre el torneo recibe 403 `OUT_OF_SCOPE`; una partida inexistente o con identificador mal formado, 404.
+
+### Bitacora de auditoria y eventos
+
+| Metodo y ruta | Permiso | Descripcion |
+|---|---|---|
+| `GET /api/v1/audit-logs` | `audit:read` (ambito federativo) | Bitacora paginada; filtros `entidad`, `entidadId`, `actorId`, `accion`, `desde`, `hasta` |
+| `GET /api/v1/eventos` (alias `/events`) | `audit:read` (ambito federativo) | Eventos de dominio paginados; filtros `type`, `aggregateId`, `desde`, `hasta`, `processed` |
+| `GET /api/v1/torneos/:id/resumen` (alias `/tournaments/:id/summary`) | autenticado | Resumen del torneo: inscripciones activas, rondas generadas y terminadas, partidas jugadas y pendientes |
+
+- **Bitacora inmutable:** cada operacion que cambia datos del torneo (torneo, vinculo de categorias, inscripciones, pagos, rondas, emparejamientos, partidas y estados) escribe una fila con el actor, la accion, la entidad, el estado anterior y el posterior, el identificador de la peticion y la IP. La fila se inserta en la misma transaccion que el cambio: si algo falla, no queda ni el cambio ni la bitacora. Los triggers de la base rechazan `UPDATE` y `DELETE` en `audit_logs` y en `game_result_history`, y la API no ofrece ningun verbo de escritura sobre ellas. Nunca incluyen telefono, correo, fecha de nacimiento, identificacion, tokens ni contrasenas.
+- **`TRUNCATE` no se bloquea:** los triggers no lo interceptan. En produccion el usuario de la aplicacion no debe ser dueno de las tablas ni tener el privilegio `TRUNCATE`, y las migraciones se aplican con otro usuario.
+- **Solo ambito federativo:** `/audit-logs` y `/eventos` responden 200 a SUPER_ADMIN y FEDERATION_ADMIN; quien tiene el permiso solo sobre un torneo recibe 403 `OUT_OF_SCOPE`, y sin sesion, 401.
+- **Eventos de dominio:** `tournament.state_changed`, `tournament.updated`, `tournament.structure_changed`, `registration.created`, `registration.cancelled`, `round.generated` y `game.result_recorded`. Se guardan en `domain_events` dentro de la misma transaccion del cambio (patron outbox) y se encolan despues del commit.
+- **Consistencia eventual del resumen:** un consumidor idempotente procesa cada evento y reconstruye el resumen del torneo desde las tablas de origen, por lo que el resumen puede ir unos instantes por detras de la escritura. Si el encolado falla, el evento queda sin procesar y un barrido periodico lo reintenta; reprocesar un evento no altera el resultado.
+
+Variables del consumidor de eventos (opcionales):
+
+| Variable | Descripcion | Por omision |
+|---|---|---|
+| `EVENT_ATTEMPTS` | Intentos por evento, de 1 a 20 | 5 |
+| `EVENT_BACKOFF_MS` | Base de la espera exponencial entre intentos | 1000 |
+| `EVENT_SWEEP_INTERVAL_MS` | Cada cuanto se buscan eventos sin procesar | 30000 |
+| `EVENT_SWEEP_MIN_AGE_MS` | Antiguedad minima de un evento para reencolarlo | 15000 |
+| `EVENT_SWEEP_BATCH` | Eventos reencolados por barrido, de 1 a 1000 | 100 |
 
 ## Cache
 

@@ -19,7 +19,7 @@
     "db:deploy": "prisma migrate deploy",
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
-    "smoke": "node scripts/smoke_test.js --deliverable=e3.1"
+    "smoke": "node scripts/smoke_test.js --deliverable=e3.2"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
