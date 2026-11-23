@@ -58,6 +58,12 @@ const envSchema = z.object({
     EVENT_SWEEP_MIN_AGE_MS: z.coerce.number().int().min(0).max(3_600_000).default(15_000),
     EVENT_SWEEP_BATCH: z.coerce.number().int().min(1).max(1000).default(100),
 
+    // Reportes: el cómputo pesado va a hilos de trabajo para no bloquear el ciclo de eventos
+    REPORT_WORKERS: z.coerce.number().int().min(1).max(8).default(2),
+    REPORT_TIMEOUT_MS: z.coerce.number().int().min(100).max(120_000).default(10_000),
+    // Por debajo de este número de filas se calcula en línea; con 0 siempre se usa un hilo
+    REPORT_INLINE_MAX_ROWS: z.coerce.number().int().min(0).max(1_000_000).default(2000),
+
     SMTP_HOST: z.string().default('localhost'),
     SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(1025),
     SMTP_USER: z.string().optional(),

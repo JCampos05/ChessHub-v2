@@ -164,6 +164,48 @@ describe('parseEnv (C-40)', () => {
     });
   });
 
+  describe('reportes y Worker Threads (RNF02 del plan)', () => {
+    it('[RNF02] aplica valores por omisión: 2 hilos, 10 s de tiempo máximo y umbral de 2000 filas', () => {
+      const env = parseEnv(base);
+
+      expect(env.REPORT_WORKERS).toBe(2);
+      expect(env.REPORT_TIMEOUT_MS).toBe(10_000);
+      expect(env.REPORT_INLINE_MAX_ROWS).toBe(2000);
+    });
+
+    it('[RNF02] convierte textos a números', () => {
+      const env = parseEnv({ ...base, REPORT_WORKERS: '4', REPORT_TIMEOUT_MS: '30000', REPORT_INLINE_MAX_ROWS: '500' });
+
+      expect(env.REPORT_WORKERS).toBe(4);
+      expect(env.REPORT_TIMEOUT_MS).toBe(30_000);
+      expect(env.REPORT_INLINE_MAX_ROWS).toBe(500);
+    });
+
+    it('[RNF02] los límites son inclusivos y el umbral 0 fuerza el hilo siempre', () => {
+      expect(parseEnv({ ...base, REPORT_WORKERS: '1' }).REPORT_WORKERS).toBe(1);
+      expect(parseEnv({ ...base, REPORT_WORKERS: '8' }).REPORT_WORKERS).toBe(8);
+      expect(parseEnv({ ...base, REPORT_TIMEOUT_MS: '100' }).REPORT_TIMEOUT_MS).toBe(100);
+      expect(parseEnv({ ...base, REPORT_TIMEOUT_MS: '120000' }).REPORT_TIMEOUT_MS).toBe(120_000);
+      expect(parseEnv({ ...base, REPORT_INLINE_MAX_ROWS: '0' }).REPORT_INLINE_MAX_ROWS).toBe(0);
+      expect(parseEnv({ ...base, REPORT_INLINE_MAX_ROWS: '1000000' }).REPORT_INLINE_MAX_ROWS).toBe(1_000_000);
+    });
+
+    it.each([
+      ['REPORT_WORKERS', '0'],
+      ['REPORT_WORKERS', '9'],
+      ['REPORT_WORKERS', '1.5'],
+      ['REPORT_WORKERS', 'varios'],
+      ['REPORT_TIMEOUT_MS', '99'],
+      ['REPORT_TIMEOUT_MS', '120001'],
+      ['REPORT_TIMEOUT_MS', 'lento'],
+      ['REPORT_INLINE_MAX_ROWS', '-1'],
+      ['REPORT_INLINE_MAX_ROWS', '1000001'],
+      ['REPORT_INLINE_MAX_ROWS', '2.5'],
+    ])('[RNF02] rechaza %s con valor inválido (%s)', (name, value) => {
+      expect(() => parseEnv({ ...base, [name]: value })).toThrow(name);
+    });
+  });
+
   it('trata las variables vacías como no definidas', () => {
     const env = parseEnv({ ...base, SMTP_USER: '', PORT: '' });
 

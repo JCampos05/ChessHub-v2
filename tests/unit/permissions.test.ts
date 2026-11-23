@@ -49,6 +49,35 @@ describe('catálogo de permisos (RF-ROL-02, RF-ROL-04)', () => {
       expect(rolesWith('audit:read').sort()).toEqual(['FEDERATION_ADMIN', 'SUPER_ADMIN']);
     });
 
+    it('[RF27] report:read lo tienen la administración y el organizador, no el tesorero', () => {
+      expect(rolesWith('report:read').sort()).toEqual([
+        'FEDERATION_ADMIN',
+        'MUNICIPAL_ADMIN',
+        'ORGANIZER',
+        'STATE_ADMIN',
+        'SUPER_ADMIN',
+      ]);
+      expect(rolesWith('report:read')).not.toContain('TREASURER');
+    });
+
+    it('[RF29] report:balance suma al tesorero a los roles de report:read', () => {
+      expect(rolesWith('report:balance').sort()).toEqual([
+        'FEDERATION_ADMIN',
+        'MUNICIPAL_ADMIN',
+        'ORGANIZER',
+        'STATE_ADMIN',
+        'SUPER_ADMIN',
+        'TREASURER',
+      ]);
+    });
+
+    it('[RF27] los árbitros, el oficial de rating y el jugador no ven reportes', () => {
+      for (const role of ['ARBITER', 'CHIEF_ARBITER', 'RATING_OFFICER', 'PLAYER']) {
+        expect(ROLE_PERMISSIONS[role]).not.toContain('report:read');
+        expect(ROLE_PERMISSIONS[role]).not.toContain('report:balance');
+      }
+    });
+
     it('ningún rol aparece sin el permiso y el jugador nunca aparece', () => {
       for (const permission of PERMISSIONS) {
         const roles = rolesWith(permission);
@@ -136,6 +165,15 @@ describe('can (RN-08)', () => {
   it('solo RATING_OFFICER y SUPER_ADMIN actualizan el rating', () => {
     expect(can([federation('RATING_OFFICER')], 'rating:update', { userId: USER })).toBe(true);
     expect(can([federation('FEDERATION_ADMIN')], 'rating:update', { userId: USER })).toBe(false);
+  });
+
+  it('[RF27] los reportes respetan el ámbito: el tesorero ve el balance de su torneo y no el de otro, ni la analítica', () => {
+    const treasurer = [inTournament('TREASURER', TOURNAMENT_A)];
+    expect(can(treasurer, 'report:balance', { userId: USER, tournamentId: TOURNAMENT_A })).toBe(true);
+    expect(can(treasurer, 'report:balance', { userId: USER, tournamentId: TOURNAMENT_B })).toBe(false);
+    expect(can(treasurer, 'report:read', { userId: USER })).toBe(false);
+    expect(can([federation('FEDERATION_ADMIN')], 'report:read', { userId: USER, tournamentId: TOURNAMENT_B })).toBe(true);
+    expect(can([federation('ORGANIZER')], 'report:read', { userId: USER, ownerId: USER, tournamentId: TOURNAMENT_B })).toBe(true);
   });
 
   it('[RF25] audit:read con ámbito de torneo no alcanza un recurso federativo', () => {

@@ -10,6 +10,8 @@ export const PERMISSIONS = [
   'registration:manage',
   'payment:confirm',
   'audit:read',
+  'report:read',
+  'report:balance',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -26,6 +28,8 @@ export const ROLE_PERMISSIONS: Readonly<Record<string, readonly Permission[]>> =
     'registration:manage',
     'payment:confirm',
     'audit:read',
+    'report:read',
+    'report:balance',
   ],
   STATE_ADMIN: [
     'tournament:create',
@@ -35,6 +39,8 @@ export const ROLE_PERMISSIONS: Readonly<Record<string, readonly Permission[]>> =
     'game:manage',
     'registration:manage',
     'payment:confirm',
+    'report:read',
+    'report:balance',
   ],
   MUNICIPAL_ADMIN: [
     'tournament:create',
@@ -44,6 +50,8 @@ export const ROLE_PERMISSIONS: Readonly<Record<string, readonly Permission[]>> =
     'game:manage',
     'registration:manage',
     'payment:confirm',
+    'report:read',
+    'report:balance',
   ],
   ORGANIZER: [
     'tournament:create',
@@ -52,11 +60,13 @@ export const ROLE_PERMISSIONS: Readonly<Record<string, readonly Permission[]>> =
     'round:manage',
     'game:manage',
     'registration:manage',
+    'report:read',
+    'report:balance',
   ],
   CHIEF_ARBITER: ['round:manage', 'game:manage', 'registration:manage'],
   ARBITER: ['game:manage'],
   RATING_OFFICER: ['rating:update'],
-  TREASURER: ['payment:confirm'],
+  TREASURER: ['payment:confirm', 'report:balance'],
   PLAYER: [],
 };
 

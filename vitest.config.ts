@@ -23,6 +23,9 @@ export default defineConfig({
       EVENT_BACKOFF_MS: '1',
       EVENT_SWEEP_INTERVAL_MS: '50',
       EVENT_SWEEP_MIN_AGE_MS: '0',
+      // Reportes: dos hilos y un tiempo máximo que no deja colgada una prueba
+      REPORT_WORKERS: '2',
+      REPORT_TIMEOUT_MS: '5000',
       LOG_LEVEL: 'silent',
     },
     coverage: {
