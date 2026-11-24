@@ -3,6 +3,7 @@ import { env } from './config/env.js';
 import { logger } from './lib/logger.js';
 import { prisma } from './lib/prisma.js';
 import { closeRedis } from './lib/redis.js';
+import { closeReportPool } from './modules/reporting/report.compute.js';
 import { startWorkers, stopWorkers } from './worker-runtime.js';
 
 const app = createApp();
@@ -29,6 +30,7 @@ async function shutdown(signal: string): Promise<void> {
 
   server.close(async () => {
     await stopWorkers();
+    await closeReportPool();
     await closeRedis();
     await prisma.$disconnect();
     process.exit(0);

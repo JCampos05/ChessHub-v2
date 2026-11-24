@@ -237,3 +237,40 @@ export function registrationsByCategory(registrations: readonly AnalyticsRegistr
     (a, b) => a.tournamentId.localeCompare(b.tournamentId) || a.categoryId.localeCompare(b.categoryId),
   );
 }
+
+export interface AnalyticsInput {
+  players: readonly AnalyticsPlayer[];
+  games: readonly AnalyticsGame[];
+  registrations: readonly AnalyticsRegistration[];
+  // Mesas de los torneos del alcance, para el rendimiento por jugador
+  history: readonly PlayedPairing[];
+  // Clasificación de cada torneo del alcance, para el cuadro de honor
+  tournaments: readonly HonorTournament[];
+}
+
+export interface AnalyticsResult {
+  clubs: ReturnType<typeof playersByClub>;
+  federations: ReturnType<typeof playersByFederation>;
+  ratings: ReturnType<typeof ratingDistribution>;
+  results: ResultsSplit;
+  rounds: ReturnType<typeof gamesPerRound>;
+  duration: ReturnType<typeof averageGameDuration>;
+  registrations: RegistrationCount[];
+  performance: PlayerPerformance[];
+  honor: HonorEntry[];
+}
+
+// Todas las agregaciones de la analítica en un solo cálculo: es lo que ejecuta el hilo de trabajo
+export function buildAnalytics(input: AnalyticsInput): AnalyticsResult {
+  return {
+    clubs: playersByClub(input.players),
+    federations: playersByFederation(input.players),
+    ratings: ratingDistribution(input.players),
+    results: resultsSplit(input.games),
+    rounds: gamesPerRound(input.games),
+    duration: averageGameDuration(input.games),
+    registrations: registrationsByCategory(input.registrations),
+    performance: playerPerformance(input.history),
+    honor: honorRoll(input.tournaments),
+  };
+}

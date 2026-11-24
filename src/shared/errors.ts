@@ -41,5 +41,16 @@ export const unprocessable = (message: string, errors?: FieldError[]) =>
 export const queueUnavailable = () =>
   new AppError(503, 'QUEUE_UNAVAILABLE', 'No se pudo registrar la notificación del cambio; intenta de nuevo en un momento');
 
-export const tooManyRequests = (code: string, message: string, retryAfterSeconds: number) =>
+// El cálculo de un reporte superó el tiempo máximo: se puede reintentar en unos segundos
+export const REPORT_RETRY_AFTER_SECONDS = 5;
+export const reportTimeout = () =>
+  new AppError(
+    503,
+    'REPORT_TIMEOUT',
+    'El reporte tardó demasiado en calcularse; intenta de nuevo en unos segundos',
+    undefined,
+    { 'Retry-After': String(REPORT_RETRY_AFTER_SECONDS) },
+  );
+
+export const tooManyRequests =(code: string, message: string, retryAfterSeconds: number) =>
   new AppError(429, code, message, undefined, { 'Retry-After': String(retryAfterSeconds) });

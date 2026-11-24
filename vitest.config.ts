@@ -32,7 +32,14 @@ export default defineConfig({
       provider: 'v8',
       include: ['src/**/*.ts'],
       // Los puntos de entrada solo cablean señales del proceso; la lógica que arrancan se mide en worker-runtime.ts
-      exclude: ['src/server.ts', 'src/worker.ts', 'src/generated/**'],
+      // El archivo del hilo corre en otro hilo, donde V8 no mide la cobertura; su lógica vive en worker-protocol.ts
+      exclude: [
+        'src/server.ts',
+        'src/worker.ts',
+        'src/lib/worker-thread.ts',
+        'src/modules/reporting/report.worker.ts',
+        'src/generated/**',
+      ],
       thresholds: {
         lines: 70,
         functions: 70,
