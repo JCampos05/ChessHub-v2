@@ -5,6 +5,7 @@ import { getNotificationQueue } from '../../../lib/queue.js';
 import { runTracked } from '../../../lib/unit-of-work.js';
 import { AppError, notFound, queueUnavailable } from '../../../shared/errors.js';
 import { paginate } from '../../../shared/pagination.js';
+import { reportStandings } from '../../reporting/report.standings.js';
 import { toStateChangeDto } from './tournament-state.dto.js';
 import { tournamentStateRepository as repo } from './tournament-state.repository.js';
 import type { StateHistoryQuery } from './tournament-state.schemas.js';
@@ -93,12 +94,20 @@ export const tournamentStateService = {
       const saved = await repo.updateStatus(tx, tournamentId, to);
       const change = await repo.createChange(tx, { tournamentId, from, to, changedById: actorId, reason });
 
+      // Al finalizar se congela la clasificación con la ronda ya cerrada, dentro de la misma transacción
+      const frozenStandings = to === 'FINISHED' ? await reportStandings.freeze(tx, tournamentId) : undefined;
+
       await audit({
         action: 'STATE_CHANGE',
         entityType: 'tournament',
         entityId: tournamentId,
         before: { status: from },
-        after: { status: to, reason: reason ?? null, ...(closedRoundId === undefined ? {} : { closedRoundId }) },
+        after: {
+          status: to,
+          reason: reason ?? null,
+          ...(closedRoundId === undefined ? {} : { closedRoundId }),
+          ...(frozenStandings === undefined ? {} : { frozenStandings }),
+        },
       });
       await emit({ type: 'tournament.state_changed', aggregateId: tournamentId, data: { tournamentId, from, to, closedRoundId } });
 

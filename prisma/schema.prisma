@@ -154,6 +154,7 @@ model Player {
   blackGames    Game[]    @relation("GameBlack")
   registrations Registration[]
   ratings       PlayerRating[]
+  finalStandings FinalStanding[]
 
   @@unique([nameKey, birthDate])
   @@index([nameKey])
@@ -297,6 +298,7 @@ model Tournament {
   rounds        Round[]
   registrations Registration[]
   summary       TournamentSummary?
+  finalStandings FinalStanding[]
 
   @@index([startDate])
   @@index([status, startDate])
@@ -492,6 +494,23 @@ model AuditLog {
   @@index([actorId, createdAt(sort: Desc)])
   @@index([createdAt(sort: Desc)])
   @@map("audit_logs")
+}
+
+// Clasificación final de un torneo finalizado: se escribe una sola vez y solo se insertan filas (trigger en la migración)
+model FinalStanding {
+  tournamentId String   @map("tournament_id") @db.Uuid
+  playerId     String   @map("player_id") @db.Uuid
+  position     Int
+  points       Decimal  @db.Decimal(5, 1)
+  tiebreaks    Json     @default("{}")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Restrict)
+  player     Player     @relation(fields: [playerId], references: [id], onDelete: Restrict)
+
+  @@id([tournamentId, playerId])
+  @@index([tournamentId, position])
+  @@map("final_standings")
 }
 
 // Proyección de lectura por torneo: se reconstruye a partir de las tablas de origen
