@@ -36,6 +36,28 @@ export function isEmptyScope(scope: ReportScope): boolean {
   return scope.kind === 'filter' && !scope.filter.all && scope.filter.tournamentIds.length === 0 && scope.filter.ownerId === null;
 }
 
+export interface TournamentFilters {
+  // Rango sobre la fecha de inicio del torneo
+  desde?: Date | undefined;
+  hasta?: Date | undefined;
+  categoriaId?: string | undefined;
+}
+
+// Torneos del alcance que cumplen además los filtros de fecha de inicio y categoría vinculada
+export function filteredTournamentWhere(scope: ReportScope, filters: TournamentFilters): Prisma.TournamentWhereInput {
+  const parts: Prisma.TournamentWhereInput[] = [scopeTournamentWhere(scope)];
+  if (filters.desde !== undefined || filters.hasta !== undefined) {
+    parts.push({
+      startDate: {
+        ...(filters.desde === undefined ? {} : { gte: filters.desde }),
+        ...(filters.hasta === undefined ? {} : { lte: filters.hasta }),
+      },
+    });
+  }
+  if (filters.categoriaId !== undefined) parts.push({ categories: { some: { categoryId: filters.categoriaId } } });
+  return { AND: parts };
+}
+
 // Condición sobre los torneos activos del alcance, lista para un `where` de Prisma
 export function scopeTournamentWhere(scope: ReportScope): Prisma.TournamentWhereInput {
   if (scope.kind === 'tournament') return { id: scope.tournament.id, isActive: true };

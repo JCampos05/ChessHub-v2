@@ -59,6 +59,10 @@ services:
       MAIL_FROM: ${MAIL_FROM:-ChessHub <no-reply@chesshub.local>}
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      # Reportes: hilos de cálculo, tiempo máximo y umbral para calcular en línea (0 = siempre en un hilo)
+      REPORT_WORKERS: ${REPORT_WORKERS:-2}
+      REPORT_TIMEOUT_MS: ${REPORT_TIMEOUT_MS:-10000}
+      REPORT_INLINE_MAX_ROWS: ${REPORT_INLINE_MAX_ROWS:-2000}
     ports:
       - "${PORT:-3000}:3000"
 

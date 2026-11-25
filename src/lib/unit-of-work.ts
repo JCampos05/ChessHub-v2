@@ -1,5 +1,6 @@
 import type { Prisma } from '../generated/prisma/client.js';
 import { aggregateTypeOf, buildPayload, type EventType } from '../domain/events/catalog.js';
+import { cache, STANDINGS_CACHE_RESOURCE } from './cache.js';
 import { logger } from './logger.js';
 import { prisma } from './prisma.js';
 import { getDomainEventQueue } from './queue.js';
@@ -60,6 +61,7 @@ function enqueueAfterCommit(eventIds: readonly string[]): void {
 // Tras el commit encola los eventos sin esperar. Sin contexto de petición (scripts, pruebas) guarda IP y petición nulas
 export async function runTracked<T>(options: TrackedOptions, work: (tracker: Tracker) => Promise<T>): Promise<T> {
   const eventIds: string[] = [];
+  let audited = false;
 
   const result = await prisma.$transaction(async (tx) => {
     // El candado va primero: la hora de cada evento se toma después y refleja el orden de confirmación
@@ -73,6 +75,7 @@ export async function runTracked<T>(options: TrackedOptions, work: (tracker: Tra
     const tracker: Tracker = {
       tx,
       async audit(entry) {
+        audited = true;
         await tx.auditLog.create({
           data: {
             actorId: actorOf(entry.actorId),
@@ -105,6 +108,9 @@ export async function runTracked<T>(options: TrackedOptions, work: (tracker: Tra
     return work(tracker);
   }, TX_OPTIONS);
 
+  // Toda operación que deja bitácora (inscripciones, rondas, mesas, resultados, estado) puede cambiar la clasificación:
+  // se invalida la caché ya confirmada la transacción. La caché nunca propaga errores
+  if (audited) await cache.bump(STANDINGS_CACHE_RESOURCE);
   enqueueAfterCommit(eventIds);
   return result;
 }

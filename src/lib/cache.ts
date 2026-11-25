@@ -10,6 +10,9 @@ export const memoryStore = new MemoryStore({
   ttlSeconds: env.CACHE_TTL_SECONDS,
 });
 
+// Recurso de la caché de posiciones de torneos en curso; cualquier cambio auditado lo invalida (ver runTracked)
+export const STANDINGS_CACHE_RESOURCE = 'standings';
+
 // Instancia única de la caché de lecturas
 export const cache = new CacheService({
   primary: redis ? redisStore(redis) : null,
