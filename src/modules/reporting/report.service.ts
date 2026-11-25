@@ -4,11 +4,13 @@ import { paginate, toSkipTake } from '../../shared/pagination.js';
 import { analyticsReport } from './report.analytics.js';
 import { balanceReport } from './report.balance.js';
 import { toTiebreakEntries, toTournamentPreview } from './report.dto.js';
+import { buildExportReport } from './report.export-data.js';
 import { entriesOf, rank, type RankedTournament } from './report.ranking.js';
 import { reportRepository as repo } from './report.repository.js';
 import { filteredTournamentWhere, isEmptyScope, resolveScope } from './report.scope.js';
 import type {
   AggregateQuery,
+  ExportQuery,
   StandingsQuery,
   TournamentStandingsQuery,
   TournamentTiebreaksQuery,
@@ -77,5 +79,10 @@ export const reportService = {
 
   async balance(userId: string, query: AggregateQuery) {
     return balanceReport(await resolveScope({ userId, permission: 'report:balance', tournamentId: query.torneoId }), query);
+  },
+
+  // El reporte elegido como tabla, para Excel y PDF; mismo permiso y ámbito que en pantalla
+  async exportReport(userId: string, query: ExportQuery) {
+    return buildExportReport(userId, query);
   },
 };
