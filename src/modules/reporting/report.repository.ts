@@ -1,9 +1,25 @@
+import type { RatingRecord } from '../../domain/ratings/resolve.js';
 import type { ReportPlayer } from '../../domain/reports/types.js';
 import type { PlayedPairing } from '../../domain/swiss/scores.js';
 import type { Standing } from '../../domain/tiebreaks/standings.js';
+import type { Prisma } from '../../generated/prisma/client.js';
+import { toSkipTake } from '../../shared/pagination.js';
 import type { Tx } from '../tournaments/tournament-lock.js';
 
 export type { Tx };
+
+// Fila de la copia final: lo mismo que una posición calculada
+export type FrozenStanding = Standing;
+
+// Lo que se muestra de un jugador en un reporte
+export interface PlayerProfile {
+  id: string;
+  fullName: string;
+  clubCode: string | null;
+  federation: string;
+  legacyRating: number | null;
+  ratings: RatingRecord[];
+}
 
 // Datos de entrada de la clasificación de un torneo: quiénes juegan y qué se jugó
 export interface StandingsInput {
@@ -54,6 +70,89 @@ export const reportRepository = {
     }));
 
     return { players: [...players.values()], history };
+  },
+
+  // Clasificación congelada al finalizar el torneo, por posición. Vacía si el torneo no se ha finalizado
+  async loadFinalStandings(db: Tx, tournamentId: string): Promise<FrozenStanding[]> {
+    const rows = await db.finalStanding.findMany({
+      where: { tournamentId },
+      select: { playerId: true, position: true, points: true, tiebreaks: true },
+      orderBy: [{ position: 'asc' }, { playerId: 'asc' }],
+    });
+    return rows.map((row) => ({
+      playerId: row.playerId,
+      position: row.position,
+      points: row.points.toNumber(),
+      tiebreaks: (row.tiebreaks ?? {}) as Standing['tiebreaks'],
+    }));
+  },
+
+  // Categoría de cada jugador en el torneo; con dos inscripciones cuenta la activa
+  async loadCategoryByPlayer(db: Tx, tournamentId: string): Promise<Map<string, string>> {
+    const registrations = await db.registration.findMany({
+      where: { tournamentId },
+      select: { playerId: true, categoryId: true },
+      orderBy: [{ status: 'asc' }, { folio: 'asc' }],
+    });
+    const categories = new Map<string, string>();
+    for (const registration of registrations) {
+      if (!categories.has(registration.playerId)) categories.set(registration.playerId, registration.categoryId);
+    }
+    return categories;
+  },
+
+  // Datos públicos de los jugadores y sus ratings. Lista blanca: sin teléfono, correo, nacimiento ni identificaciones
+  async loadPlayerProfiles(db: Tx, playerIds: readonly string[]): Promise<PlayerProfile[]> {
+    if (playerIds.length === 0) return [];
+    const players = await db.player.findMany({
+      where: { id: { in: [...playerIds] } },
+      select: {
+        id: true,
+        fullName: true,
+        clubCode: true,
+        federation: true,
+        ratingElo: true,
+        ratings: { select: { system: true, pace: true, stateCode: true, value: true, validFrom: true } },
+      },
+    });
+    return players.map((player) => ({
+      id: player.id,
+      fullName: player.fullName,
+      clubCode: player.clubCode,
+      federation: player.federation,
+      legacyRating: player.ratingElo === null ? null : player.ratingElo.toNumber(),
+      ratings: player.ratings.map((rating) => ({
+        system: rating.system,
+        pace: rating.pace,
+        stateCode: rating.stateCode,
+        value: rating.value.toNumber(),
+        validFrom: rating.validFrom,
+      })),
+    }));
+  },
+
+  // Torneos activos que cumplen la condición, del más reciente al más antiguo, con un orden estable
+  async listTournaments(db: Tx, where: Prisma.TournamentWhereInput, page: number, limit: number) {
+    const [rows, total] = await Promise.all([
+      db.tournament.findMany({
+        where,
+        select: {
+          id: true,
+          name: true,
+          city: true,
+          startDate: true,
+          endDate: true,
+          status: true,
+          ratingSystem: true,
+          ratingPace: true,
+          ratingStateCode: true,
+        },
+        orderBy: [{ startDate: 'desc' }, { id: 'asc' }],
+        ...toSkipTake(page, limit),
+      }),
+      db.tournament.count({ where }),
+    ]);
+    return { rows, total };
   },
 
   // Copia final de la clasificación de un torneo finalizado; la tabla es de solo inserción

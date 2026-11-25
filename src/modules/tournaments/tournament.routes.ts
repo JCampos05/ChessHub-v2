@@ -2,6 +2,9 @@ import { Router } from 'express';
 import { authenticate } from '../../middlewares/authenticate.js';
 import { authorize } from '../../middlewares/authorize.js';
 import { uuidParam, validateBody, validateQuery } from '../../shared/validate.js';
+import { authorizeReport } from '../reporting/report.access.js';
+import { reportController } from '../reporting/report.controller.js';
+import { tournamentStandingsQuerySchema, tournamentTiebreaksQuerySchema } from '../reporting/report.schemas.js';
 import { registrationRouter } from '../registrations/registration.routes.js';
 import { roundGenerationController } from '../rounds/round-generation.controller.js';
 import { summaryController } from '../summaries/summary.controller.js';
@@ -52,6 +55,10 @@ tournamentRouter.get( ['/:id/historial-estados', '/:id/status-history'], uuidPar
 
 // Resumen del torneo (proyección de lectura): lo lee cualquier usuario autenticado
 tournamentRouter.get(['/:id/resumen', '/:id/summary'], uuidParam('id'), summaryController.get);
+
+// Clasificación y desempates del torneo (reportes)
+tournamentRouter.get(['/:id/clasificacion', '/:id/standings'], uuidParam('id'), authorizeReport('clasificacion'), validateQuery(tournamentStandingsQuerySchema), reportController.tournamentStandings);
+tournamentRouter.get(['/:id/desempates', '/:id/tiebreaks'], uuidParam('id'), authorizeReport('clasificacion'), validateQuery(tournamentTiebreaksQuerySchema), reportController.tournamentTiebreaks);
 
 // Categorías del torneo
 tournamentRouter.get(['/:id/categorias', '/:id/categories'], uuidParam('id'), tournamentController.listCategories);

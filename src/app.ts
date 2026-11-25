@@ -18,6 +18,7 @@ import { healthRouter } from './modules/health/health.routes.js';
 import { notificationRouter } from './modules/notifications/notification.routes.js';
 import { pairingRouter } from './modules/pairings/pairing.routes.js';
 import { playerRouter } from './modules/players/player.routes.js';
+import { reportRouter } from './modules/reporting/report.routes.js';
 import { roundRouter } from './modules/rounds/round.routes.js';
 import { tournamentRouter } from './modules/tournaments/tournament.routes.js';
 
@@ -58,6 +59,8 @@ export function createApp(): Express {
   app.use('/api/v1/audit-logs', auditRouter);
   app.use('/api/v1/eventos', eventRouter);
   app.use('/api/v1/events', eventRouter);
+  app.use('/api/v1/reportes', reportRouter);
+  app.use('/api/v1/reports', reportRouter);
   app.use('/api/v1/notificaciones', notificationRouter);
   app.use('/api/v1/notifications', notificationRouter);
 
