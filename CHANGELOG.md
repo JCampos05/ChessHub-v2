@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.4.0-e4.1]
+
+### Agregado
+- Clasificacion: `GET /reportes/clasificacion` (alias `/reports/standings`) con `torneoId`, `categoriaId`, `desempates`, `page` y `limit`. Con `torneoId` devuelve una fila por jugador con puntos, valor de cada desempate y datos publicos (nombre, club, federacion y rating); sin el, los torneos del alcance con su podio. Con `categoriaId` la posicion se renumera dentro de la categoria (1, 2, 2, 4). Rutas auxiliares `GET /torneos/:id/clasificacion` y `GET /torneos/:id/desempates` (con alias en ingles).
+- Analitica: `GET /reportes/analitica` (alias `/reports/analytics`) con jugadores por club, federacion y rango de rating de 200 puntos, resultados, partidas por ronda, duracion media, inscripciones por categoria, rendimiento por jugador y cuadro de honor (tres primeros de cada categoria de los torneos finalizados). Con `torneoId` suma la variacion de Elo estimada, rotulada como estimada y con la fecha del rating usado; no se guarda ni modifica ningun rating.
+- Balance: `GET /reportes/balance` (alias `/reports/balance`) con ingresos confirmados y pendientes, cancelaciones y ocupacion por torneo y categoria, sumando centavos enteros.
+- Exportaciones: `GET /reportes/exportar/excel` y `GET /reportes/exportar/pdf` (alias `/reports/export/excel` y `/reports/export/pdf`) con el parametro `reporte` (`clasificacion`, `analitica` o `balance`). El archivo se genera y se envia en la misma respuesta, sin guardarse en el servidor; la descarga se llama `reporte-<tipo>-<AAAA-MM-DD>`.
+- Permisos `report:read` (SUPER_ADMIN, FEDERATION_ADMIN, STATE_ADMIN, MUNICIPAL_ADMIN y ORGANIZER) y `report:balance` (los anteriores y TREASURER). Sin `torneoId` el agregado solo incluye los torneos del alcance del usuario; un torneo ajeno responde 403 `OUT_OF_SCOPE`. Orden de respuesta: 401, 403, 422, 404.
+- Clasificacion final: la tabla `final_standings`, de solo insercion, guarda la copia de la clasificacion al pasar un torneo a `finalizado`, dentro de la misma transaccion del cambio de estado. Un torneo finalizado se sirve de esa copia.
+- Cache de la clasificacion de los torneos en curso, invalidada por cada cambio auditado (resultado, inscripcion, estado y demas operaciones de la unidad de trabajo).
+- Calculo de reportes en un pool de Worker Threads con tiempo maximo: la entrada pequena se calcula en linea y la grande en un hilo, sin bloquear el ciclo de eventos. Si se excede el tiempo maximo responde 503 `REPORT_TIMEOUT` con `Retry-After: 5`. El pool se cierra en el apagado ordenado del servidor.
+- Variables `REPORT_WORKERS`, `REPORT_TIMEOUT_MS` y `REPORT_INLINE_MAX_ROWS`; `docker-compose.yml` las pasa al contenedor.
+- Logica pura en `src/domain/reports` (clasificacion con renumeracion por categoria, analitica, balance y tablas de exportacion) y `src/domain/elo/tournament-elo.ts`.
+- Dependencias `exceljs` y `pdfkit`.
+- Migracion `final_standings`: tabla, restriccion CHECK, indice por posicion y trigger de solo insercion.
+- Pruebas de calculo contra tablas hechas a mano, copia final y su reversion, cache, hilos, exportaciones, matriz de roles y ambito de todas las rutas, privacidad (sin telefono, correo, nacimiento ni documento en respuestas, celdas de Excel ni PDF), no bloqueo del ciclo de eventos y contrato.
+
+### Cambiado
+- El script `pnpm smoke` evalua el entregable e4.1.
+- La unidad de trabajo invalida la cache de clasificaciones despues del commit, solo si la operacion escribio bitacora.
+- La medicion de cobertura excluye los archivos que corren dentro de un hilo de calculo (`src/modules/reporting/report.worker.ts` y `src/lib/worker-thread.ts`); su logica vive en `src/lib/worker-protocol.ts`.
+
 ## [0.3.0-e3.2]
 
 ### Agregado
