@@ -1,8 +1,8 @@
-import type { BalanceFigures, CategoryBalance, TournamentBalance } from '../../domain/reports/balance.js';
-import { prisma } from '../../lib/prisma.js';
-import { computeReport } from './report.compute.js';
-import { reportRepository as repo } from './report.repository.js';
-import { filteredTournamentWhere, isEmptyScope, type ReportScope, type TournamentFilters } from './report.scope.js';
+import type { BalanceFigures, CategoryBalance, TournamentBalance } from '../../../domain/reports/balance.js';
+import { prisma } from '../../../lib/prisma.js';
+import { computeReport } from '../report.compute.js';
+import { reportRepository as repo } from '../report.repository.js';
+import { filteredTournamentWhere, isEmptyScope, type ReportScope, type TournamentFilters } from '../report.scope.js';
 
 export interface BalanceResponse {
   totals: BalanceFigures;

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BullDomainEventQueue } from '../../src/lib/queue-bullmq.js';
+import { BullDomainEventQueue } from '../../src/lib/adapters/queue-bullmq.js';
 import { processEvent } from '../../src/modules/events/event.consumer.js';
 import { prisma, resetDb } from '../helpers/db.js';
 import { setupRound } from '../helpers/results.js';

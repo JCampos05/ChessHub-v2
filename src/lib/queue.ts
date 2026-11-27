@@ -1,6 +1,6 @@
 import { env } from '../config/env.js';
-import { BullDomainEventQueue, BullNotificationQueue } from './queue-bullmq.js';
-import { MemoryDomainEventQueue, MemoryNotificationQueue } from './queue-memory.js';
+import { BullDomainEventQueue, BullNotificationQueue } from './adapters/queue-bullmq.js';
+import { MemoryDomainEventQueue, MemoryNotificationQueue } from './adapters/queue-memory.js';
 
 // Un error lanzado por el manejador significa «reintentar»; agotados los intentos el trabajo pasa a fallidos
 export type JobHandler<T> = (job: T) => Promise<void>;

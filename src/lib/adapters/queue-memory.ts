@@ -1,6 +1,6 @@
-import { queueUnavailable } from '../shared/errors.js';
-import { logger } from './logger.js';
-import type { DomainEventJob, FailedJob, JobHandler, JobQueue, NotificationJob } from './queue.js';
+import { queueUnavailable } from '../../shared/errors.js';
+import { logger } from '../logger.js';
+import type { DomainEventJob, FailedJob, JobHandler, JobQueue, NotificationJob } from '../queue.js';
 
 export interface QueueLog {
   error(context: object, message: string): void;

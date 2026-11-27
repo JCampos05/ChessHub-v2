@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { createApp } from '../../src/app.js';
 import type { Prisma } from '../../src/generated/prisma/client.js';
 import { closeDomainEventQueue } from '../../src/lib/queue.js';
-import { MemoryDomainEventQueue } from '../../src/lib/queue-memory.js';
+import { MemoryDomainEventQueue } from '../../src/lib/adapters/queue-memory.js';
 import { processEvent, startEventConsumer } from '../../src/modules/events/event.consumer.js';
 import { eventRepository } from '../../src/modules/events/event.repository.js';
 import { bearer, sessionWithRole } from '../helpers/auth.js';

@@ -1,7 +1,7 @@
 import { Queue, Worker, type ConnectionOptions } from 'bullmq';
-import { queueUnavailable } from '../shared/errors.js';
-import { logger } from './logger.js';
-import type { DomainEventJob, FailedJob, JobHandler, JobQueue, NotificationJob } from './queue.js';
+import { queueUnavailable } from '../../shared/errors.js';
+import { logger } from '../logger.js';
+import type { DomainEventJob, FailedJob, JobHandler, JobQueue, NotificationJob } from '../queue.js';
 
 export const NOTIFICATION_QUEUE_NAME = 'notifications';
 export const DOMAIN_EVENT_QUEUE_NAME = 'domain-events';

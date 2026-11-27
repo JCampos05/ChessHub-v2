@@ -2,7 +2,7 @@ import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { closeNotificationQueue, getNotificationQueue } from '../../src/lib/queue.js';
-import type { MemoryNotificationQueue } from '../../src/lib/queue-memory.js';
+import type { MemoryNotificationQueue } from '../../src/lib/adapters/queue-memory.js';
 import { startNotificationConsumer } from '../../src/modules/notifications/notification.consumer.js';
 import { bearer, grantScopedRole, sessionWithRole } from '../helpers/auth.js';
 import { prisma, resetDb } from '../helpers/db.js';

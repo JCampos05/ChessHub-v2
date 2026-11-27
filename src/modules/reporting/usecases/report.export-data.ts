@@ -4,15 +4,15 @@ import {
   leadersToReport,
   standingsToReport,
   type TabularReport,
-} from '../../domain/reports/tabular.js';
-import { DEFAULT_TIEBREAK_ORDER, type TiebreakCriterion } from '../../domain/tiebreaks/criteria.js';
-import { prisma } from '../../lib/prisma.js';
+} from '../../../domain/reports/tabular.js';
+import { DEFAULT_TIEBREAK_ORDER, type TiebreakCriterion } from '../../../domain/tiebreaks/criteria.js';
+import { prisma } from '../../../lib/prisma.js';
 import { analyticsReport } from './report.analytics.js';
 import { balanceReport } from './report.balance.js';
 import { entriesOf, rank } from './report.ranking.js';
-import { reportRepository as repo } from './report.repository.js';
-import { filteredTournamentWhere, isEmptyScope, resolveScope } from './report.scope.js';
-import type { ExportQuery } from './report.schemas.js';
+import { reportRepository as repo } from '../report.repository.js';
+import { filteredTournamentWhere, isEmptyScope, resolveScope } from '../report.scope.js';
+import type { ExportQuery } from '../report.schemas.js';
 
 // Lugares que se muestran de cada torneo en la clasificación global
 const PODIUM_SIZE = 3;

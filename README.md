@@ -92,13 +92,15 @@ El flujo `.github/workflows/ci.yml` se ejecuta en cada push, etiqueta `v*` y pul
 ```
 src/
   config/        variables de entorno validadas
-  lib/           prisma, logger, cache, redis, correo y cola de notificaciones
+  lib/           prisma, logger, cache, redis, correo, cola de trabajos y pool de hilos
+  lib/adapters/  adaptadores de la cola de trabajos (BullMQ sobre Redis y en memoria)
   shared/        errores, validacion, paginacion
   middlewares/   autenticacion, limite de peticiones, errores
   domain/        logica pura (coincidencia de nombres, edad, cache, permisos, emparejamiento suizo, desempates, Elo, reportes)
   modules/       auth, users, players, categories, tournaments, registrations, rounds, pairings, games, notifications, audit, events, summaries, reporting, health
   app.ts         createApp()
   server.ts      arranque y cierre ordenado
+  modules/reporting/usecases/  casos de uso de reportes (clasificacion, analitica, balance y datos de exportacion)
   worker.ts      consumidores independientes (notificaciones y eventos)
   worker-runtime.ts  arranque y cierre de los consumidores y del barrido de eventos
 prisma/          esquema, migraciones y semilla

@@ -7,7 +7,7 @@ import {
   type DomainEventJob,
   type NotificationJob,
 } from '../../src/lib/queue.js';
-import { MemoryDomainEventQueue, MemoryNotificationQueue } from '../../src/lib/queue-memory.js';
+import { MemoryDomainEventQueue, MemoryNotificationQueue } from '../../src/lib/adapters/queue-memory.js';
 import { AppError } from '../../src/shared/errors.js';
 
 const job = (n = 1): NotificationJob => ({ changeId: `cambio-${n}`, tournamentId: 'torneo-1' });

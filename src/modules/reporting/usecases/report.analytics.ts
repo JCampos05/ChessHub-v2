@@ -1,10 +1,10 @@
-import { resolveRating, type RatingPreference } from '../../domain/ratings/resolve.js';
-import type { AnalyticsInput, AnalyticsResult, HonorTournament } from '../../domain/reports/analytics.js';
-import type { StandingRow } from '../../domain/reports/types.js';
-import type { PlayedPairing } from '../../domain/swiss/scores.js';
-import { fromDateOnly } from '../../shared/dates.js';
-import { prisma } from '../../lib/prisma.js';
-import { computeReport } from './report.compute.js';
+import { resolveRating, type RatingPreference } from '../../../domain/ratings/resolve.js';
+import type { AnalyticsInput, AnalyticsResult, HonorTournament } from '../../../domain/reports/analytics.js';
+import type { StandingRow } from '../../../domain/reports/types.js';
+import type { PlayedPairing } from '../../../domain/swiss/scores.js';
+import { fromDateOnly } from '../../../shared/dates.js';
+import { prisma } from '../../../lib/prisma.js';
+import { computeReport } from '../report.compute.js';
 import { rank } from './report.ranking.js';
 import {
   reportRepository as repo,
@@ -12,8 +12,8 @@ import {
   type PlayerProfile,
   type RegistrationRow,
   type ScopedTournamentRow,
-} from './report.repository.js';
-import { filteredTournamentWhere, isEmptyScope, type ReportScope, type TournamentFilters } from './report.scope.js';
+} from '../report.repository.js';
+import { filteredTournamentWhere, isEmptyScope, type ReportScope, type TournamentFilters } from '../report.scope.js';
 
 // Jugadores mostrados en el rendimiento: los de mejor resultado
 export const PERFORMANCE_LIMIT = 20;

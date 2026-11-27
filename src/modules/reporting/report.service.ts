@@ -1,11 +1,11 @@
 import { DEFAULT_TIEBREAK_ORDER, TIEBREAK_CRITERIA } from '../../domain/tiebreaks/criteria.js';
 import { prisma } from '../../lib/prisma.js';
 import { paginate, toSkipTake } from '../../shared/pagination.js';
-import { analyticsReport } from './report.analytics.js';
-import { balanceReport } from './report.balance.js';
 import { toTiebreakEntries, toTournamentPreview } from './report.dto.js';
-import { buildExportReport } from './report.export-data.js';
-import { entriesOf, rank, type RankedTournament } from './report.ranking.js';
+import { analyticsReport } from './usecases/report.analytics.js';
+import { balanceReport } from './usecases/report.balance.js';
+import { buildExportReport } from './usecases/report.export-data.js';
+import { entriesOf, rank, type RankedTournament } from './usecases/report.ranking.js';
 import { reportRepository as repo } from './report.repository.js';
 import { filteredTournamentWhere, isEmptyScope, resolveScope } from './report.scope.js';
 import type {

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BullNotificationQueue, redisConnectionOptions } from '../../src/lib/queue-bullmq.js';
+import { BullNotificationQueue, redisConnectionOptions } from '../../src/lib/adapters/queue-bullmq.js';
 import type { NotificationJob } from '../../src/lib/queue.js';
 import { notificationRepository } from '../../src/modules/notifications/notification.repository.js';
 import { processNotification } from '../../src/modules/notifications/notification.worker.js';

@@ -1,12 +1,12 @@
-import type { RatingPreference } from '../../domain/ratings/resolve.js';
-import { renumberWithinCategory } from '../../domain/reports/standings-report.js';
-import type { StandingRow } from '../../domain/reports/types.js';
-import type { TiebreakCriterion } from '../../domain/tiebreaks/criteria.js';
-import { cache, STANDINGS_CACHE_RESOURCE } from '../../lib/cache.js';
-import { prisma } from '../../lib/prisma.js';
-import { computeReport } from './report.compute.js';
-import { toStandingEntries } from './report.dto.js';
-import { reportRepository as repo } from './report.repository.js';
+import type { RatingPreference } from '../../../domain/ratings/resolve.js';
+import { renumberWithinCategory } from '../../../domain/reports/standings-report.js';
+import type { StandingRow } from '../../../domain/reports/types.js';
+import type { TiebreakCriterion } from '../../../domain/tiebreaks/criteria.js';
+import { cache, STANDINGS_CACHE_RESOURCE } from '../../../lib/cache.js';
+import { prisma } from '../../../lib/prisma.js';
+import { computeReport } from '../report.compute.js';
+import { toStandingEntries } from '../report.dto.js';
+import { reportRepository as repo } from '../report.repository.js';
 
 // Lo que hace falta de un torneo para clasificarlo y mostrar el rating con su preferencia
 export interface RankedTournament {
