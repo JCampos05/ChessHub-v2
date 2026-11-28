@@ -1,6 +1,9 @@
+export type AliasMap = Readonly<Record<string, readonly string[]>>;
+
 // Permite que los clientes envíen un campo con otro nombre (por ejemplo en español).
-export function withAliases(aliases: Readonly<Record<string, readonly string[]>>) {
-  return (raw: unknown): unknown => {
+// La función devuelta expone su mapa en `aliases` para poder documentarlo sin repetirlo.
+export function withAliases(aliases: AliasMap) {
+  const normalize = (raw: unknown): unknown => {
     if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return raw;
     const input = raw as Record<string, unknown>;
     const output: Record<string, unknown> = { ...input };
@@ -15,4 +18,5 @@ export function withAliases(aliases: Readonly<Record<string, readonly string[]>>
     }
     return output;
   };
+  return Object.assign(normalize, { aliases });
 }
