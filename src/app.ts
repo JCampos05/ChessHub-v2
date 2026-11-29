@@ -11,6 +11,9 @@ import { requestId } from './middlewares/request-id.js';
 import { auditRouter } from './modules/audit/audit.routes.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { categoryRouter } from './modules/categories/category.routes.js';
+import { docsController } from './modules/docs/docs.controller.js';
+import { docsCsp } from './modules/docs/docs.csp.js';
+import { DOCS_JSON_PATHS, docsRouter } from './modules/docs/docs.routes.js';
 import { rootInfo } from './modules/health/health.controller.js';
 import { eventRouter } from './modules/events/event.routes.js';
 import { gameRouter } from './modules/games/game.routes.js';
@@ -63,6 +66,10 @@ export function createApp(): Express {
   app.use('/api/v1/reports', reportRouter);
   app.use('/api/v1/notificaciones', notificationRouter);
   app.use('/api/v1/notifications', notificationRouter);
+
+  // Documentación pública (OpenAPI): fuera de /api/v1 y sin autenticación
+  app.use('/api/docs', docsCsp, docsRouter);
+  app.get(DOCS_JSON_PATHS, docsController.json);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
