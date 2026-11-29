@@ -1,6 +1,7 @@
 import type { OperationDef } from '../../../domain/openapi/types.js';
 import { createPlayerSchema, listPlayersQuerySchema, updatePlayerSchema } from '../../players/player.schemas.js';
 import { idParams, TAG } from './common.js';
+import { lists, playerShape } from './shapes.js';
 
 const NAME_ALIASES = 'El nombre completo también se acepta como `fullname`, `name` o `nombre`.';
 
@@ -16,7 +17,7 @@ export const playerOperations: OperationDef[] = [
       '`includeInactive=true` los incluye. Los valores múltiples se separan con coma (`status=ACTIVE,PENDING`). ' +
       'El teléfono y los datos de contacto solo se devuelven a quien tiene permiso sobre el jugador.',
     query: listPlayersQuerySchema,
-    responses: [{ status: 200, description: 'Lista paginada `{ data, meta }`' }],
+    responses: [{ status: 200, description: 'Lista paginada `{ data, meta }`', schema: lists.players }],
     errors: [401, 403, 422],
   },
   {
@@ -30,7 +31,7 @@ export const playerOperations: OperationDef[] = [
       `${NAME_ALIASES} Otros alias: \`fechaNacimiento\`, \`sexo\`, \`club\`, \`rating\` e \`idFide\`. ` +
       'Código de error: `PLAYER_DUPLICATE`.',
     body: createPlayerSchema,
-    responses: [{ status: 201, description: 'Jugador creado' }],
+    responses: [{ status: 201, description: 'Jugador creado', schema: playerShape }],
     errors: [400, 401, 403, 409],
   },
   {
@@ -41,7 +42,7 @@ export const playerOperations: OperationDef[] = [
     summary: 'Consultar un jugador',
     description: 'Un identificador inexistente o mal formado responde 404.',
     params: idParams,
-    responses: [{ status: 200, description: 'Jugador' }],
+    responses: [{ status: 200, description: 'Jugador', schema: playerShape }],
     errors: [401, 403, 404],
   },
   {
@@ -57,7 +58,7 @@ export const playerOperations: OperationDef[] = [
     permission: 'player:manage',
     params: idParams,
     body: updatePlayerSchema,
-    responses: [{ status: 200, description: 'Jugador actualizado' }],
+    responses: [{ status: 200, description: 'Jugador actualizado', schema: playerShape }],
     errors: [400, 401, 403, 404, 409],
   },
   {
@@ -69,7 +70,7 @@ export const playerOperations: OperationDef[] = [
     description: 'Baja lógica: el jugador conserva su historial y deja de aparecer en los listados.',
     permission: 'player:manage',
     params: idParams,
-    responses: [{ status: 200, description: 'Jugador dado de baja' }],
+    responses: [{ status: 200, description: 'Jugador dado de baja', schema: playerShape }],
     errors: [401, 403, 404],
   },
 ];

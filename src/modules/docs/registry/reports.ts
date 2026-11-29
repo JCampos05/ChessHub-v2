@@ -5,6 +5,7 @@ import {
   standingsQuerySchema,
 } from '../../reporting/report.schemas.js';
 import { TAG } from './common.js';
+import { analyticsShape, balanceShape, standingsShape } from './shapes.js';
 
 const SCOPE_NOTE =
   'Con `torneoId`: 404 si el torneo no existe y 403 `OUT_OF_SCOPE` si no se tiene ámbito sobre él. ' +
@@ -28,7 +29,7 @@ export const reportOperations: OperationDef[] = [
       `Las posiciones se calculan a partir de los resultados. ${SCOPE_NOTE}`,
     permission: 'report:read',
     query: standingsQuerySchema,
-    responses: [{ status: 200, description: 'Lista paginada `{ data, meta }`' }],
+    responses: [{ status: 200, description: 'Lista paginada `{ data, meta }`', schema: standingsShape }],
     errors: [401, 403, 404, 422],
   },
   {
@@ -40,7 +41,7 @@ export const reportOperations: OperationDef[] = [
     description: `Agregados del periodo, sin paginación. ${SCOPE_NOTE}`,
     permission: 'report:read',
     query: aggregateQuerySchema,
-    responses: [{ status: 200, description: 'Agregados del periodo' }],
+    responses: [{ status: 200, description: 'Agregados del periodo', schema: analyticsShape }],
     errors: [401, 403, 404, 422, 503],
   },
   {
@@ -51,7 +52,7 @@ export const reportOperations: OperationDef[] = [
     description: `Resumen financiero del periodo, sin paginación. Lo pueden ver también las tesorerías. ${SCOPE_NOTE}`,
     permission: 'report:balance',
     query: aggregateQuerySchema,
-    responses: [{ status: 200, description: 'Balance del periodo' }],
+    responses: [{ status: 200, description: 'Balance del periodo', schema: balanceShape }],
     errors: [401, 403, 404, 422, 503],
   },
   {

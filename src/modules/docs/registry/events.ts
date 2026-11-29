@@ -1,6 +1,7 @@
 import type { OperationDef } from '../../../domain/openapi/types.js';
 import { listEventsQuerySchema } from '../../events/event.schemas.js';
 import { TAG } from './common.js';
+import { lists } from './shapes.js';
 
 export const eventOperations: OperationDef[] = [
   {
@@ -14,7 +15,7 @@ export const eventOperations: OperationDef[] = [
       'Se puede filtrar por tipo, agregado, si ya fue procesado y rango de fechas (`desde`, `hasta`).',
     permission: 'audit:read',
     query: listEventsQuerySchema,
-    responses: [{ status: 200, description: 'Lista paginada `{ data, meta }`' }],
+    responses: [{ status: 200, description: 'Lista paginada `{ data, meta }`', schema: lists.events }],
     errors: [401, 403, 422],
   },
 ];

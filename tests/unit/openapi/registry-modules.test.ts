@@ -65,7 +65,8 @@ describe('[RNF-13] registro completo: torneos y estados', () => {
     for (const name of ['convocatoria', 'inscripciones_cerradas', 'en_juego', 'ronda_en_curso', 'finalizado', 'cancelado']) {
       const op = find('patch', `/torneos/:id/${name}`);
       expect(op.permission, label(op)).toBe('tournament:update');
-      expect(op.errors, label(op)).toContain(409);
+      expect(op.errors, label(op)).toContain(422);
+      expect(op.description, label(op)).toContain('INVALID_STATE_TRANSITION');
       expect(op.tag, label(op)).toBe(TAG.states);
     }
   });

@@ -15,6 +15,16 @@ import {
   updateTournamentSchema,
 } from '../../tournaments/tournament.schemas.js';
 import { idParams, TAG } from './common.js';
+import {
+  categoryShape,
+  dataOnlyShape,
+  generatedRoundShape,
+  lists,
+  messageShape,
+  summaryShape,
+  tiebreaksShape,
+  tournamentShape,
+} from './shapes.js';
 
 const categoryParams = idParams.extend({ categoryId: z.uuid().describe('Identificador de la categoría') });
 
@@ -38,12 +48,13 @@ const transitionOperations: OperationDef[] = STATE_TRANSITIONS.map(({ name, code
   summary,
   description:
     `Pasa el torneo al estado \`${code}\`. El cuerpo es opcional; el motivo (\`motivo\` o \`reason\`) se registra en el historial. ` +
-    `Una transición no permitida desde el estado actual responde 409. ${SCOPE_NOTE}`,
+    'Una transición no permitida desde el estado actual responde 422 con `INVALID_STATE_TRANSITION`, y una que no cumple ' +
+    `sus condiciones, 422 con \`STATE_PRECONDITION_FAILED\`. ${SCOPE_NOTE}`,
   permission: 'tournament:update',
   params: idParams,
   body: namedStateSchema,
-  responses: [{ status: 200, description: 'Torneo con su nuevo estado' }],
-  errors: [400, 401, 403, 404, 409],
+  responses: [{ status: 200, description: 'Torneo con su nuevo estado', schema: tournamentShape }],
+  errors: [400, 401, 403, 404, 422],
 }));
 
 export const tournamentOperations: OperationDef[] = [
@@ -57,7 +68,7 @@ export const tournamentOperations: OperationDef[] = [
       'Listado paginado. `estado` acepta varios valores separados por coma, por nombre (`convocatoria,en_juego`) o por número; ' +
       '`abiertas=true` devuelve los que están en convocatoria y aún no empiezan.',
     query: listTournamentsQuerySchema,
-    responses: [{ status: 200, description: 'Lista paginada `{ data, meta }`' }],
+    responses: [{ status: 200, description: 'Lista paginada `{ data, meta }`', schema: lists.tournaments }],
     errors: [401, 403, 422],
   },
   {
@@ -71,7 +82,15 @@ export const tournamentOperations: OperationDef[] = [
       'registro que no existe responde 400 con `REFERENCE_NOT_FOUND`.',
     permission: 'tournament:create',
     body: createTournamentSchema,
-    responses: [{ status: 201, description: 'Torneo creado' }],
+    bodyExample: {
+      name: 'Torneo Abierto de Ejemplo',
+      city: 'Ciudad Ejemplo',
+      startDate: '2026-12-12',
+      endDate: '2026-12-13',
+      roundsPlanned: 5,
+      maxPlayers: 64,
+    },
+    responses: [{ status: 201, description: 'Torneo creado', schema: tournamentShape }],
     errors: [400, 401, 403, 409],
   },
   {
@@ -81,7 +100,7 @@ export const tournamentOperations: OperationDef[] = [
     tag: TAG.tournaments,
     summary: 'Consultar un torneo',
     params: idParams,
-    responses: [{ status: 200, description: 'Torneo' }],
+    responses: [{ status: 200, description: 'Torneo', schema: tournamentShape }],
     errors: [401, 403, 404],
   },
   {
@@ -96,7 +115,7 @@ export const tournamentOperations: OperationDef[] = [
     permission: 'tournament:update',
     params: idParams,
     body: updateTournamentSchema,
-    responses: [{ status: 200, description: 'Torneo actualizado' }],
+    responses: [{ status: 200, description: 'Torneo actualizado', schema: tournamentShape }],
     errors: [400, 401, 403, 404, 409],
   },
   {
@@ -110,7 +129,7 @@ export const tournamentOperations: OperationDef[] = [
       `(\`TOURNAMENT_NOT_EDITABLE\`, 409). ${SCOPE_NOTE}`,
     permission: 'tournament:update',
     params: idParams,
-    responses: [{ status: 200, description: 'Torneo dado de baja' }],
+    responses: [{ status: 200, description: 'Torneo dado de baja', schema: tournamentShape }],
     errors: [401, 403, 404, 409],
   },
   {
@@ -121,7 +140,7 @@ export const tournamentOperations: OperationDef[] = [
     summary: 'Categorías de un torneo',
     description: 'Devuelve `{ data }` con las categorías vinculadas al torneo.',
     params: idParams,
-    responses: [{ status: 200, description: 'Categorías del torneo' }],
+    responses: [{ status: 200, description: 'Categorías del torneo', schema: dataOnlyShape(categoryShape) }],
     errors: [401, 403, 404],
   },
   {
@@ -136,7 +155,7 @@ export const tournamentOperations: OperationDef[] = [
       SCOPE_NOTE,
     permission: 'tournament:update',
     params: categoryParams,
-    responses: [{ status: 200, description: 'Categoría vinculada' }],
+    responses: [{ status: 200, description: 'Categoría vinculada', schema: categoryShape }],
     errors: [400, 401, 403, 404, 409],
   },
   {
@@ -150,7 +169,7 @@ export const tournamentOperations: OperationDef[] = [
       `modifica (\`TOURNAMENT_NOT_EDITABLE\`, 409). ${SCOPE_NOTE}`,
     permission: 'tournament:update',
     params: categoryParams,
-    responses: [{ status: 200, description: 'Mensaje de confirmación `{ message }`' }],
+    responses: [{ status: 200, description: 'Mensaje de confirmación `{ message }`', schema: messageShape }],
     errors: [401, 403, 404, 409],
   },
   {
@@ -165,7 +184,7 @@ export const tournamentOperations: OperationDef[] = [
       '`ROUNDS_COMPLETE`, `NOT_ENOUGH_PLAYERS`, `NO_VALID_PAIRING`, `ROUND_DUPLICATE`.',
     permission: 'round:manage',
     params: idParams,
-    responses: [{ status: 201, description: 'Ronda generada con sus emparejamientos' }],
+    responses: [{ status: 201, description: 'Ronda generada con sus emparejamientos', schema: generatedRoundShape }],
     errors: [401, 403, 404, 409],
   },
   {
@@ -176,12 +195,13 @@ export const tournamentOperations: OperationDef[] = [
     summary: 'Cambiar el estado del torneo',
     description:
       'El destino va en el cuerpo (`estado` o `status`) como nombre en español, código o número del 1 al 6. ' +
-      `Una transición no permitida desde el estado actual responde 409. ${SCOPE_NOTE}`,
+      'Una transición no permitida desde el estado actual responde 422 con `INVALID_STATE_TRANSITION`, y una que no cumple ' +
+      `sus condiciones, 422 con \`STATE_PRECONDITION_FAILED\`. ${SCOPE_NOTE}`,
     permission: 'tournament:update',
     params: idParams,
     body: changeStateSchema,
-    responses: [{ status: 200, description: 'Torneo con su nuevo estado' }],
-    errors: [400, 401, 403, 404, 409],
+    responses: [{ status: 200, description: 'Torneo con su nuevo estado', schema: tournamentShape }],
+    errors: [400, 401, 403, 404, 422],
   },
   ...transitionOperations,
   {
@@ -193,7 +213,7 @@ export const tournamentOperations: OperationDef[] = [
     description: 'Lo puede leer cualquier persona con sesión válida.',
     params: idParams,
     query: stateHistoryQuerySchema,
-    responses: [{ status: 200, description: 'Lista paginada `{ data, meta }`' }],
+    responses: [{ status: 200, description: 'Lista paginada `{ data, meta }`', schema: lists.stateChanges }],
     errors: [401, 403, 404, 422],
   },
   {
@@ -204,7 +224,7 @@ export const tournamentOperations: OperationDef[] = [
     summary: 'Resumen del torneo',
     description: 'Proyección de lectura del torneo. Lo puede leer cualquier persona con sesión válida.',
     params: idParams,
-    responses: [{ status: 200, description: 'Resumen del torneo' }],
+    responses: [{ status: 200, description: 'Resumen del torneo', schema: summaryShape }],
     errors: [401, 403, 404],
   },
   {
@@ -217,7 +237,7 @@ export const tournamentOperations: OperationDef[] = [
     permission: 'report:read',
     params: idParams,
     query: tournamentStandingsQuerySchema,
-    responses: [{ status: 200, description: 'Lista paginada `{ data, meta }`' }],
+    responses: [{ status: 200, description: 'Lista paginada `{ data, meta }`', schema: lists.standings }],
     errors: [401, 403, 404, 422],
   },
   {
@@ -230,7 +250,7 @@ export const tournamentOperations: OperationDef[] = [
     permission: 'report:read',
     params: idParams,
     query: tournamentTiebreaksQuerySchema,
-    responses: [{ status: 200, description: 'Desempates por jugador' }],
+    responses: [{ status: 200, description: 'Desempates por jugador', schema: tiebreaksShape }],
     errors: [401, 403, 404, 422],
   },
 ];

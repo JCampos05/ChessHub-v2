@@ -1,6 +1,7 @@
 import type { OperationDef } from '../../../domain/openapi/types.js';
 import { listAuditLogsQuerySchema } from '../../audit/audit.schemas.js';
 import { TAG } from './common.js';
+import { lists } from './shapes.js';
 
 export const auditOperations: OperationDef[] = [
   {
@@ -13,7 +14,7 @@ export const auditOperations: OperationDef[] = [
       'La entidad y la acción se aceptan en cualquier capitalización. `desde` y `hasta` acotan el rango de fechas.',
     permission: 'audit:read',
     query: listAuditLogsQuerySchema,
-    responses: [{ status: 200, description: 'Lista paginada `{ data, meta }`' }],
+    responses: [{ status: 200, description: 'Lista paginada `{ data, meta }`', schema: lists.auditLogs }],
     errors: [401, 403, 422],
   },
 ];

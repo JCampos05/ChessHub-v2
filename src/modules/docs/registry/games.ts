@@ -6,6 +6,7 @@ import {
   resultHistoryQuerySchema,
 } from '../../games/result/game-result.schemas.js';
 import { idParams, TAG } from './common.js';
+import { gameShape, lists } from './shapes.js';
 
 const RESULT_DESCRIPTION =
   'Registra o corrige el resultado de la partida. El resultado admite `1-0`, `0-1`, `1/2-1/2`, `blancas`, `negras`, `tablas` ' +
@@ -13,6 +14,8 @@ const RESULT_DESCRIPTION =
   'Enviar la `version` que vio el cliente evita pisar un cambio ajeno. Repetir el mismo resultado no cambia nada. ' +
   'Cuando ya no quedan partidas pendientes la ronda termina. Códigos de error (409): `ROUND_NOT_IN_PROGRESS`, `VERSION_CONFLICT`. ' +
   'El permiso se evalúa en el ámbito del torneo de la partida. `PUT` y `PATCH` son equivalentes.';
+
+const RESULT_EXAMPLE = { result: '1-0', version: 1, reason: 'Resultado capturado de la hoja de la mesa' };
 
 export const gameOperations: OperationDef[] = [
   {
@@ -23,7 +26,7 @@ export const gameOperations: OperationDef[] = [
     summary: 'Listar partidas',
     description: 'Listado paginado; se puede acotar por torneo, ronda, jugador y resultado.',
     query: listGamesQuerySchema,
-    responses: [{ status: 200, description: 'Lista paginada `{ data, meta }`' }],
+    responses: [{ status: 200, description: 'Lista paginada `{ data, meta }`', schema: lists.games }],
     errors: [401, 403, 422],
   },
   {
@@ -37,7 +40,7 @@ export const gameOperations: OperationDef[] = [
       'Códigos de error (409): `ROUND_NOT_EDITABLE`, `GAME_DUPLICATE`.',
     permission: 'game:manage',
     body: createGameSchema,
-    responses: [{ status: 201, description: 'Partida creada' }],
+    responses: [{ status: 201, description: 'Partida creada', schema: gameShape }],
     errors: [400, 401, 403, 409],
   },
   {
@@ -50,7 +53,7 @@ export const gameOperations: OperationDef[] = [
       'Partidas sin resultado de rondas en curso, dentro del ámbito de quien consulta. Sin ámbito sobre ningún torneo devuelve la lista vacía.',
     permission: 'game:manage',
     query: pendingGamesQuerySchema,
-    responses: [{ status: 200, description: 'Lista paginada `{ data, meta }`' }],
+    responses: [{ status: 200, description: 'Lista paginada `{ data, meta }`', schema: lists.games }],
     errors: [401, 403, 422],
   },
   {
@@ -63,7 +66,8 @@ export const gameOperations: OperationDef[] = [
     permission: 'game:manage',
     params: idParams,
     body: recordResultSchema,
-    responses: [{ status: 200, description: 'Partida con su resultado' }],
+    bodyExample: RESULT_EXAMPLE,
+    responses: [{ status: 200, description: 'Partida con su resultado', schema: gameShape }],
     errors: [400, 401, 403, 404, 409],
   },
   {
@@ -76,7 +80,8 @@ export const gameOperations: OperationDef[] = [
     permission: 'game:manage',
     params: idParams,
     body: recordResultSchema,
-    responses: [{ status: 200, description: 'Partida con su resultado' }],
+    bodyExample: RESULT_EXAMPLE,
+    responses: [{ status: 200, description: 'Partida con su resultado', schema: gameShape }],
     errors: [400, 401, 403, 404, 409],
   },
   {
@@ -88,7 +93,7 @@ export const gameOperations: OperationDef[] = [
     description: 'Cada registro o corrección, con su autoría y su motivo.',
     params: idParams,
     query: resultHistoryQuerySchema,
-    responses: [{ status: 200, description: 'Lista paginada `{ data, meta }`' }],
+    responses: [{ status: 200, description: 'Lista paginada `{ data, meta }`', schema: lists.resultChanges }],
     errors: [401, 403, 404, 422],
   },
   {
@@ -98,7 +103,7 @@ export const gameOperations: OperationDef[] = [
     tag: TAG.games,
     summary: 'Consultar una partida',
     params: idParams,
-    responses: [{ status: 200, description: 'Partida' }],
+    responses: [{ status: 200, description: 'Partida', schema: gameShape }],
     errors: [401, 403, 404],
   },
   {
@@ -111,7 +116,7 @@ export const gameOperations: OperationDef[] = [
     permission: 'game:manage',
     params: idParams,
     body: updateGameSchema,
-    responses: [{ status: 200, description: 'Partida actualizada' }],
+    responses: [{ status: 200, description: 'Partida actualizada', schema: gameShape }],
     errors: [400, 401, 403, 404, 409],
   },
   {
@@ -124,7 +129,7 @@ export const gameOperations: OperationDef[] = [
       'Baja lógica. Una partida con resultado no se da de baja (`GAME_HAS_RESULT`). El permiso se evalúa en el ámbito del torneo.',
     permission: 'game:manage',
     params: idParams,
-    responses: [{ status: 200, description: 'Partida dada de baja' }],
+    responses: [{ status: 200, description: 'Partida dada de baja', schema: gameShape }],
     errors: [401, 403, 404, 409],
   },
 ];
