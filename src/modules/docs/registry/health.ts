@@ -9,8 +9,12 @@ export const healthOperations: OperationDef[] = [
     summary: 'Estado del servicio',
     description:
       'Verifica la base de datos y reporta el estado de Redis. Con la base de datos caída responde 503. ' +
-      'También está disponible en la raíz del servidor como `/health`.',
+      'Está disponible bajo `/api/v1/health` y también en la raíz del servidor como `/health`.',
     public: true,
+    servers: [
+      { url: '/api/v1', description: 'Prefijo de la API' },
+      { url: '/', description: 'Raíz del servidor' },
+    ],
     responses: [{ status: 200, description: 'Servicio y base de datos activos' }],
     errors: [503],
   },
