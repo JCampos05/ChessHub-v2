@@ -116,15 +116,29 @@ describe('integridad de datos y diseño físico', () => {
   // Con tablas casi vacías el planificador prefiere recorrerlas completas; se desactiva el barrido
   // secuencial dentro de la transacción para comprobar que el índice es utilizable por la consulta.
   describe('índices B-Tree (RNF-09)', () => {
-    async function plan(sql: string): Promise<string> {
-      return prisma.$transaction(async (tx) => {
-        await tx.$executeRawUnsafe('SET LOCAL enable_seqscan = off');
-        const rows = await tx.$queryRawUnsafe<Array<{ 'QUERY PLAN': string }>>(`EXPLAIN ${sql}`);
-        return rows.map((row) => row['QUERY PLAN']).join('\n');
-      });
+    class Rollback extends Error {
+      constructor(readonly queryPlan: string) {
+        super('rollback');
+      }
     }
 
-    it.each([
+    async function plan(sql: string, without?: string): Promise<string> {
+      try {
+        return await prisma.$transaction(async (tx) => {
+          await tx.$executeRawUnsafe('SET LOCAL enable_seqscan = off');
+          if (without) await tx.$executeRawUnsafe(`DROP INDEX "${without}"`);
+          const rows = await tx.$queryRawUnsafe<Array<{ 'QUERY PLAN': string }>>(`EXPLAIN ${sql}`);
+          const text = rows.map((row) => row['QUERY PLAN']).join('\n');
+          if (without) throw new Rollback(text);
+          return text;
+        });
+      } catch (error) {
+        if (error instanceof Rollback) return error.queryPlan;
+        throw error;
+      }
+    }
+
+    const cases: Array<[indexName: string, sql: string, without?: string]> = [
       ['players_rating_elo_fide_id_idx', 'SELECT id FROM players WHERE rating_elo BETWEEN 1800 AND 2200'],
       ['players_rating_elo_fide_id_idx', 'SELECT id FROM players ORDER BY rating_elo DESC LIMIT 20'],
       ['players_club_code_idx', "SELECT id FROM players WHERE club_code = 'ABC'"],
@@ -132,15 +146,23 @@ describe('integridad de datos y diseño físico', () => {
       [
         'tournaments_status_start_date_idx',
         "SELECT id FROM tournaments WHERE status = 'IN_PROGRESS' AND start_date >= '2026-12-01'",
+        'tournaments_start_date_idx',
       ],
       [
         'games_tournament_id_round_number_idx',
         "SELECT id FROM games WHERE tournament_id = '0190aaaa-0000-7000-8000-000000000099' AND round_number = 1",
       ],
-    ])('%s se usa en: %s', async (indexName, sql) => {
-      const result = await plan(sql);
+    ];
+
+    it.each(cases)('%s se usa en: %s', async (indexName, sql, without) => {
+      const result = await plan(sql, without);
       expect(result).toContain(indexName);
       expect(result).not.toMatch(/Seq Scan/);
+    });
+
+    it('la prueba del índice compuesto no deja el índice competidor eliminado', async () => {
+      await plan("SELECT id FROM tournaments WHERE status = 'IN_PROGRESS' AND start_date >= '2026-12-01'", 'tournaments_start_date_idx');
+      expect(await plan("SELECT id FROM tournaments WHERE start_date >= '2026-12-01'")).toContain('tournaments_start_date_idx');
     });
   });
 });
