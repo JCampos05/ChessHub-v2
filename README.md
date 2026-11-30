@@ -55,6 +55,17 @@ Para levantar todo en contenedores:
 docker compose up -d --build api
 ```
 
+## Documentacion interactiva
+
+Con el servidor en marcha:
+
+| Ruta | Contenido |
+|---|---|
+| `GET /api/docs` | Swagger UI para explorar y probar los endpoints |
+| `GET /api/docs-json` (tambien `/api/docs.json`) | Documento OpenAPI 3.0.3 en JSON |
+
+Las rutas son publicas. El documento se arma una sola vez, a partir de los mismos esquemas Zod que validan las peticiones y describe todas las rutas de la API, con sus alias en ingles, parametros, esquemas de respuesta, codigos de error y ejemplos con datos ficticios. En Swagger UI, el boton **Authorize** recibe el token de acceso que devuelve `POST /api/v1/auth/login`. Los datos de contacto de jugadores no aparecen en ningun ejemplo. Una prueba de contrato valida las respuestas reales contra lo documentado, y otra falla si alguna ruta del servidor no esta en el documento.
+
 ## Scripts
 
 | Comando | Descripcion |
@@ -79,6 +90,8 @@ docker compose exec postgres psql -U chesshub -d chesshub_dev -c "CREATE DATABAS
 
 Las migraciones se aplican solas al iniciar `pnpm test`.
 
+Las pruebas de extremo a extremo (`tests/e2e/`) recorren la API completa con la base real: ciclo de vida del torneo (inscripcion, rondas, resultados, clasificacion, finalizacion y reportes), aislamiento de ambito entre torneos y plataforma (salud, documentacion, notificaciones y bitacora). Se ejecutan con el resto de la suite; para correrlas solas: `pnpm vitest run tests/e2e`.
+
 La prueba de rendimiento (`tests/integration/read-performance.test.ts`) carga 50 000 jugadores y 5 000 torneos y tarda alrededor de 35 segundos.
 
 ### Integracion continua
@@ -86,6 +99,17 @@ La prueba de rendimiento (`tests/integration/read-performance.test.ts`) carga 50
 El flujo `.github/workflows/ci.yml` se ejecuta en cada push, etiqueta `v*` y pull request: levanta PostgreSQL 16 y Redis 7 (con `TEST_REDIS_URL` corre la prueba de la cola BullMQ real; sin esa variable se omite), instala con `pnpm install --frozen-lockfile`, genera el cliente de Prisma y corre `pnpm typecheck`, `pnpm test:cov` (umbral global de 70 %) y `pnpm build`; ademas construye la imagen de Docker. Para reproducirlo en local basta con `pnpm typecheck && pnpm test:cov && pnpm build`.
 
 **Cobertura:** el umbral global es de 70 % y la logica pura de `src/domain/` se mantiene por encima de 90 % de ramas en cada carpeta. La medicion excluye `src/server.ts`, `src/worker.ts` y el cliente generado de Prisma (`src/generated/`): los dos primeros solo conectan procesos y senales, y su logica vive en `src/worker-runtime.ts`, que si se mide. Tambien se excluyen los archivos que corren dentro de un hilo de calculo de reportes (`src/modules/reporting/report.worker.ts` y `src/lib/worker-thread.ts`), porque la cobertura de V8 no mide un hilo aparte; su logica vive en `src/lib/worker-protocol.ts`, que si se mide, y el pool real se prueba de extremo a extremo.
+
+## Respaldo y operacion
+
+`docker compose up -d --build` levanta, ademas de la API, el servicio `backup`: hace un respaldo de PostgreSQL (`pg_dump`, formato personalizado) al iniciar y despues cada `BACKUP_INTERVAL_HOURS` horas, y borra los que superan `BACKUP_RETENTION_DAYS` dias. Los archivos `chesshub_<fecha>.dump` quedan en el volumen `backups`.
+
+| Variable | Descripcion | Por omision |
+|---|---|---|
+| `BACKUP_INTERVAL_HOURS` | Horas entre respaldos automaticos, al menos 1 | 24 |
+| `BACKUP_RETENTION_DAYS` | Dias que se conserva cada respaldo | 7 |
+
+Para probar una restauracion sin tocar la base de trabajo, `scripts/restore.sh <archivo.dump>` la carga en una base aparte y compara los conteos de las tablas principales. La guia completa (arranque, variables, primer administrador, salud, logs, respaldo manual, restauracion y actualizacion) esta en [docs/operacion.md](docs/operacion.md).
 
 ## Estructura
 
@@ -97,15 +121,16 @@ src/
   shared/        errores, validacion, paginacion
   middlewares/   autenticacion, limite de peticiones, errores
   domain/        logica pura (coincidencia de nombres, edad, cache, permisos, emparejamiento suizo, desempates, Elo, reportes)
-  modules/       auth, users, players, categories, tournaments, registrations, rounds, pairings, games, notifications, audit, events, summaries, reporting, health
+  modules/       auth, users, players, categories, tournaments, registrations, rounds, pairings, games, notifications, audit, events, summaries, reporting, health, docs
   app.ts         createApp()
   server.ts      arranque y cierre ordenado
   modules/reporting/usecases/  casos de uso de reportes (clasificacion, analitica, balance y datos de exportacion)
   worker.ts      consumidores independientes (notificaciones y eventos)
   worker-runtime.ts  arranque y cierre de los consumidores y del barrido de eventos
 prisma/          esquema, migraciones y semilla
-tests/           unit e integration
-scripts/         pruebas de humo
+tests/           unit, integration y e2e
+scripts/         pruebas de humo, respaldo y restauracion
+docs/            guia de operacion
 ```
 
 ## Endpoints de la version actual

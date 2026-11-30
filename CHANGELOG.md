@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.4.0-e4.2]
+
+### Agregado
+- Documentacion interactiva: Swagger UI en `GET /api/docs` y documento OpenAPI 3.0.3 en `GET /api/docs-json` (alias `/api/docs.json`). Publicas, con politica de contenido propia solo en `/api/docs`.
+- Documento generado desde los esquemas Zod de validacion con un registro de operaciones por modulo (`src/modules/docs/registry/`) y la logica de armado en `src/domain/openapi/`. Cubre todas las rutas de la API con sus alias en ingles, parametros, esquemas de respuesta 2xx, errores, esquema de seguridad `bearerAuth` y ejemplos con datos ficticios. Se construye una sola vez.
+- Pruebas de la documentacion: inventario de rutas del servidor contra el documento (falla si falta o sobra una), validez con `@apidevtools/swagger-parser`, contrato en vivo de las respuestas contra los esquemas declarados, privacidad (sin telefono, correo, nacimiento ni identificaciones en el documento) y rutas protegidas sin token (401).
+- Pruebas de extremo a extremo (`tests/e2e/`): ciclo de vida completo del torneo en siete grupos, aislamiento de ambito entre torneos y plataforma (salud, documentacion, notificaciones, bitacora y eventos).
+- Respaldo automatico de PostgreSQL: servicio `backup` de Compose con `pg_dump` en formato personalizado al iniciar y cada `BACKUP_INTERVAL_HOURS` horas, escritura a archivo temporal y renombrado al terminar, y retencion de `BACKUP_RETENTION_DAYS` dias aplicada solo tras un respaldo exitoso. Volumen `backups`.
+- `scripts/backup.sh` y `scripts/restore.sh`: el segundo restaura en una base aparte (`chesshub_restore_check`) y compara los conteos de `users`, `roles`, `user_roles`, `sessions`, `tournaments`, `players`, `registrations`, `games` y `audit_logs`.
+- Guia de operacion en `docs/operacion.md`: requisitos, arranque, variables, migraciones y primer administrador, salud y logs, respaldo, restauracion, actualizacion y privacidad.
+- Variables `BACKUP_INTERVAL_HOURS` y `BACKUP_RETENTION_DAYS`, leidas solo por el servicio `backup`.
+- Prueba de redaccion de registros: `authorization`, `cookie`, `password`, `refreshToken` y `token` salen como `[REDACTED]`.
+
+### Cambiado
+- El script `pnpm smoke` evalua el entregable e4.2 (60 rutas).
+- Mailpit queda fijado en `axllent/mailpit:v1.33.0` en lugar de `latest`.
+- La configuracion de redaccion del logger se exporta como `logRedaction` para probarla.
+- La version del paquete pasa a `0.4.0-e4.2`; el documento OpenAPI la toma de `package.json`.
+- `pnpm.overrides` fija versiones corregidas de dependencias indirectas: `lodash` `^4.18.0` y `effect` `^3.22.1` (las trae `prisma`) y `uuid` `^11.1.1` (la trae `exceljs`).
+
+### Verificacion
+- `pnpm audit` antes de los overrides: 2 altas (`lodash`, `effect`) y 2 moderadas (`lodash`, `uuid`), todas en dependencias indirectas; despues: sin vulnerabilidades conocidas.
+- `pnpm typecheck` limpio. `pnpm test:cov`: 130 archivos y 1 882 pruebas aprobadas; 1 archivo y 13 pruebas omitidas (las que requieren Redis real, que se activan con `TEST_REDIS_URL`). Cobertura global de 97 % en sentencias y 92 % en ramas; cada carpeta de `src/domain/` supera 90 % de ramas, incluida `openapi/`.
+- Humo contra la API en contenedor: 60 de 60.
+- Salud con el contenedor: `database: up`, `redis: up`.
+- Respaldo: el servicio genera el primer archivo al arrancar y uno manual con `backup.sh`; la retencion elimino un archivo de 2020 y conservo los recientes, sin archivos temporales.
+- Restauracion: la base restaurada coincide con la de trabajo en las nueve tablas comparadas (con 2 usuarios, 10 roles, 1 asignacion de rol y 3 sesiones). Las tablas de torneos, jugadores, inscripciones, partidas y bitacora estaban vacias en esa prueba.
+
+### Notas
+- La semilla no corre dentro de la imagen (no incluye `src/`) y no crea administrador con `NODE_ENV=production`; el primer administrador se crea desde el equipo del operador, como indica `docs/operacion.md`.
+
 ## [0.4.0-e4.1]
 
 ### Agregado
