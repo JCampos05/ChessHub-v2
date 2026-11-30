@@ -27,7 +27,7 @@ services:
       - redisdata:/data
 
   mailpit:
-    image: axllent/mailpit:latest
+    image: axllent/mailpit:v1.33.0
     container_name: backend_mailpit
     restart: unless-stopped
     ports:
@@ -66,8 +66,38 @@ services:
     ports:
       - "${PORT:-3000}:3000"
 
+  # Respaldo automático de PostgreSQL (pg_dump). Los respaldos contienen datos personales: el volumen
+  # no se publica y nada de lo que guarda se versiona.
+  backup:
+    image: postgres:16-alpine
+    container_name: backend_backup
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: ${DB_USER:-chesshub}
+      PGPASSWORD: ${DB_PASSWORD:-chesshub}
+      PGDATABASE: ${DB_NAME:-chesshub_dev}
+      BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-7}
+    volumes:
+      - ./scripts:/scripts:ro
+      - backups:/backups
+    # Se copian los scripts sin retornos de carro: si Git en Windows los convirtió a CRLF, no se rompen
+    command:
+      - sh
+      - -c
+      - |
+        mkdir -p /opt/scripts
+        for f in backup.sh restore.sh; do tr -d '\r' < "/scripts/$$f" > "/opt/scripts/$$f"; done
+        exec sh /opt/scripts/backup.sh loop
+
 volumes:
   pgdata:
     driver: local
   redisdata:
+    driver: local
+  backups:
     driver: local
