@@ -56,8 +56,13 @@ describe('planes de ejecución con tablas grandes (RNF02)', () => {
     await prisma.$disconnect();
   });
 
+  // Con 30 000 jugadores y una cadena casi inexistente, el recorrido completo y el índice de trigramas cuestan
+  // casi lo mismo y la elección varía con el estado del índice GIN (su lista pendiente de inserciones), así que
+  // se comprueba que el índice existe y es aplicable, igual que en la búsqueda de torneos por texto.
   it('búsqueda de jugadores por texto usa el índice de trigramas', async () => {
-    const nodes = await plan(`SELECT id FROM players WHERE normalized_name LIKE '%a3f9c2%' ORDER BY id LIMIT 20`);
+    const nodes = await planWithoutSeqScan(
+      `SELECT id FROM players WHERE normalized_name LIKE '%a3f9c2%' ORDER BY id LIMIT 20`,
+    );
     expect(seqScansOn(nodes, 'players')).toEqual([]);
     expect(nodes.some((node) => node['Node Type'].startsWith('Bitmap Index Scan'))).toBe(true);
   });
