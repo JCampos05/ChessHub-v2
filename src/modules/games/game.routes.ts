@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { authenticate } from '../../middlewares/authenticate.js';
-import { authorize } from '../../middlewares/authorize.js';
+import { authorize, authorizeOnResource } from '../../middlewares/authorize.js';
 import { uuidParam, validateBody, validateQuery } from '../../shared/validate.js';
 import { gameFromParam } from './game.context.js';
 import { gameController } from './game.controller.js';
@@ -24,10 +24,11 @@ gameRouter.post('/', authorize('game:manage'), validateBody(createGameSchema), g
 gameRouter.get(['/pendientes', '/pending'], validateQuery(pendingGamesQuerySchema), gameResultController.pending);
 
 // Resultado: PUT y PATCH equivalentes
-gameRouter.put(['/:id/resultado', '/:id/result'], uuidParam('id'), authorize('game:manage', gameFromParam), validateBody(recordResultSchema), gameResultController.record);
-gameRouter.patch(['/:id/resultado', '/:id/result'], uuidParam('id'), authorize('game:manage', gameFromParam), validateBody(recordResultSchema),gameResultController.record);
+const manageGame = authorizeOnResource('game:manage', gameFromParam);
+gameRouter.put(['/:id/resultado', '/:id/result'], manageGame, validateBody(recordResultSchema), gameResultController.record);
+gameRouter.patch(['/:id/resultado', '/:id/result'], manageGame, validateBody(recordResultSchema), gameResultController.record);
 gameRouter.get(['/:id/historial-resultados', '/:id/result-history'], uuidParam('id'), validateQuery(resultHistoryQuerySchema), gameResultController.history);
 
 gameRouter.get('/:id', uuidParam('id'), gameController.getById);
-gameRouter.patch('/:id', uuidParam('id'), authorize('game:manage', gameFromParam), validateBody(updateGameSchema), gameController.update);
-gameRouter.delete('/:id', uuidParam('id'), authorize('game:manage', gameFromParam), gameController.remove);
+gameRouter.patch('/:id', manageGame, validateBody(updateGameSchema), gameController.update);
+gameRouter.delete('/:id', manageGame, gameController.remove);

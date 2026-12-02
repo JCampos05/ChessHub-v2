@@ -8,7 +8,7 @@ import { tournamentStandingsQuerySchema, tournamentTiebreaksQuerySchema } from '
 import { registrationRouter } from '../registrations/registration.routes.js';
 import { roundGenerationController } from '../rounds/round-generation.controller.js';
 import { summaryController } from '../summaries/summary.controller.js';
-import { authorizeOnTournament, tournamentFromParam } from './tournament.context.js';
+import { authorizeOnTournament } from './tournament.context.js';
 import { tournamentController } from './tournament.controller.js';
 import { tournamentStateController } from './state/tournament-state.controller.js';
 import { changeStateSchema, namedStateSchema, stateHistoryQuerySchema } from './state/tournament-state.schemas.js';
@@ -25,8 +25,8 @@ tournamentRouter.use(authenticate);
 tournamentRouter.get('/', validateQuery(listTournamentsQuerySchema), tournamentController.list);
 tournamentRouter.post('/', authorize('tournament:create'), validateBody(createTournamentSchema), tournamentController.create);
 tournamentRouter.get('/:id', uuidParam('id'), tournamentController.getById);
-tournamentRouter.patch('/:id', uuidParam('id'), authorize('tournament:update', tournamentFromParam), validateBody(updateTournamentSchema), tournamentController.update );
-tournamentRouter.delete('/:id', uuidParam('id'), authorize('tournament:update', tournamentFromParam),tournamentController.remove );
+tournamentRouter.patch('/:id', authorizeOnTournament('tournament:update'), validateBody(updateTournamentSchema), tournamentController.update);
+tournamentRouter.delete('/:id', authorizeOnTournament('tournament:update'), tournamentController.remove);
 
 // Inscripciones del torneo
 tournamentRouter.use(['/:id/inscripciones', '/:id/registrations'], registrationRouter);
@@ -62,5 +62,5 @@ tournamentRouter.get(['/:id/desempates', '/:id/tiebreaks'], uuidParam('id'), aut
 
 // Categorías del torneo
 tournamentRouter.get(['/:id/categorias', '/:id/categories'], uuidParam('id'), tournamentController.listCategories);
-tournamentRouter.put(['/:id/categorias/:categoryId', '/:id/categories/:categoryId'], uuidParam('id'), uuidParam('categoryId'), authorize('tournament:update', tournamentFromParam),tournamentController.linkCategory );
-tournamentRouter.delete(['/:id/categorias/:categoryId', '/:id/categories/:categoryId'],uuidParam('id'), uuidParam('categoryId') ,authorize('tournament:update', tournamentFromParam), tournamentController.unlinkCategory );
+tournamentRouter.put(['/:id/categorias/:categoryId', '/:id/categories/:categoryId'], authorizeOnTournament('tournament:update'), uuidParam('categoryId'), tournamentController.linkCategory);
+tournamentRouter.delete(['/:id/categorias/:categoryId', '/:id/categories/:categoryId'], authorizeOnTournament('tournament:update'), uuidParam('categoryId'), tournamentController.unlinkCategory);

@@ -22,6 +22,6 @@ export const playerController = {
   },
 
   async remove(req: Request, res: Response): Promise<void> {
-    res.status(200).json(await playerService.deactivate(id(req)));
+    res.status(200).json(await playerService.deactivate(id(req), req.auth!.userId));
   },
 };

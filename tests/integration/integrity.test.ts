@@ -142,7 +142,12 @@ describe('integridad de datos y diseño físico', () => {
       ['players_rating_elo_fide_id_idx', 'SELECT id FROM players WHERE rating_elo BETWEEN 1800 AND 2200'],
       ['players_rating_elo_fide_id_idx', 'SELECT id FROM players ORDER BY rating_elo DESC LIMIT 20'],
       ['players_club_code_idx', "SELECT id FROM players WHERE club_code = 'ABC'"],
-      ['tournaments_start_date_idx', "SELECT id FROM tournaments WHERE start_date >= '2026-12-01'"],
+      // Se quita el índice compuesto, que también sirve para esta consulta, para que la elección no dependa de las estadísticas
+      [
+        'tournaments_start_date_idx',
+        "SELECT id FROM tournaments WHERE start_date >= '2026-12-01'",
+        'tournaments_status_start_date_idx',
+      ],
       [
         'tournaments_status_start_date_idx',
         "SELECT id FROM tournaments WHERE status = 'IN_PROGRESS' AND start_date >= '2026-12-01'",
@@ -160,9 +165,13 @@ describe('integridad de datos y diseño físico', () => {
       expect(result).not.toMatch(/Seq Scan/);
     });
 
-    it('la prueba del índice compuesto no deja el índice competidor eliminado', async () => {
+    it('las pruebas que quitan un índice competidor no lo dejan eliminado', async () => {
       await plan("SELECT id FROM tournaments WHERE status = 'IN_PROGRESS' AND start_date >= '2026-12-01'", 'tournaments_start_date_idx');
-      expect(await plan("SELECT id FROM tournaments WHERE start_date >= '2026-12-01'")).toContain('tournaments_start_date_idx');
+      await plan("SELECT id FROM tournaments WHERE start_date >= '2026-12-01'", 'tournaments_status_start_date_idx');
+      const rows = await prisma.$queryRawUnsafe<Array<{ indexname: string }>>(
+        "SELECT indexname FROM pg_indexes WHERE tablename = 'tournaments' AND indexname IN ('tournaments_start_date_idx', 'tournaments_status_start_date_idx')",
+      );
+      expect(rows.map((row) => row.indexname).sort()).toEqual(['tournaments_start_date_idx', 'tournaments_status_start_date_idx']);
     });
   });
 });

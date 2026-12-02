@@ -23,6 +23,21 @@ async function canReadPrivate(userId: string): Promise<boolean> {
   return assignments.some((assignment) => PRIVATE_READERS.includes(assignment.roleCode));
 }
 
+type PlayerRow = Parameters<typeof toPublicPlayerDto>[0] & Parameters<typeof toPrivatePlayerDto>[0];
+
+// Vista del jugador según quien pide: la privada (con datos de contacto) solo para quien puede leerla.
+// Escribir un jugador no da derecho a leer su contacto, así que las respuestas de escritura usan lo mismo
+async function viewFor(requesterId: string, player: PlayerRow): Promise<PublicPlayerDto | PrivatePlayerDto> {
+  return (await canReadPrivate(requesterId)) ? toPrivatePlayerDto(player) : toPublicPlayerDto(player);
+}
+
+// Respuesta de una escritura: la misma vista, y quien actualiza ratings ve además el factor K que acaba de fijar
+async function writeViewFor(requesterId: string, player: PlayerRow): Promise<PublicPlayerDto | PrivatePlayerDto> {
+  const view = await viewFor(requesterId, player);
+  if ('email' in view || !(await permissionService.can(requesterId, 'rating:update'))) return view;
+  return { ...view, kFactor: player.kFactor } as PublicPlayerDto;
+}
+
 // Recurso de caché: toda escritura sobre jugadores lo invalida
 export const PLAYER_CACHE_RESOURCE = 'players';
 
@@ -69,7 +84,7 @@ export const playerService = {
   async getById(id: string, requesterId: string): Promise<PublicPlayerDto | PrivatePlayerDto> {
     const player = await playerRepository.findById(id);
     if (!player) throw notFound('El jugador no existe');
-    return (await canReadPrivate(requesterId)) ? toPrivatePlayerDto(player) : toPublicPlayerDto(player);
+    return viewFor(requesterId, player);
   },
 
   async list(query: ListPlayersQuery, requesterId: string) {
@@ -86,10 +101,8 @@ export const playerService = {
     );
   },
 
-  async update(id: string, input: UpdatePlayerInput, requesterId: string): Promise<PrivatePlayerDto> {
-    const current = await playerRepository.findById(id);
-    if (!current) throw notFound('El jugador no existe');
-
+  async update(id: string, input: UpdatePlayerInput, requesterId: string): Promise<PublicPlayerDto | PrivatePlayerDto> {
+    // Primero el permiso y después el jugador: sin permiso no se distingue un id inexistente de uno existente
     // El perfil lo edita quien administra jugadores; el rating y el factor K, solo quien actualiza ratings (RN-05)
     const ratingFields = ['ratingElo', 'kFactor'];
     const keys = Object.keys(input);
@@ -99,6 +112,9 @@ export const playerService = {
     if (keys.some((key) => ratingFields.includes(key)) && !(await permissionService.can(requesterId, 'rating:update'))) {
       throw forbidden('FORBIDDEN', 'No tienes permiso para modificar el rating del jugador');
     }
+
+    const current = await playerRepository.findById(id);
+    if (!current) throw notFound('El jugador no existe');
 
     const { fullName, birthDate, ...rest } = input;
     const nextBirth = birthDate === undefined ? current.birthDate : birthDate === null ? null : toDateOnly(birthDate);
@@ -118,19 +134,19 @@ export const playerService = {
           : { fullName, normalizedName: normalizeName(fullName), nameKey: key }),
       });
       await cache.bump(PLAYER_CACHE_RESOURCE);
-      return toPrivatePlayerDto(player);
+      return writeViewFor(requesterId, player);
     } catch (error) {
       if (isUniqueViolation(error)) throw duplicatedIdentity();
       throw error;
     }
   },
 
-  async deactivate(id: string): Promise<PrivatePlayerDto> {
+  async deactivate(id: string, requesterId: string): Promise<PublicPlayerDto | PrivatePlayerDto> {
     const current = await playerRepository.findById(id);
     if (!current) throw notFound('El jugador no existe');
-    if (current.status === 'INACTIVE') return toPrivatePlayerDto(current);
+    if (current.status === 'INACTIVE') return viewFor(requesterId, current);
     const updated = await playerRepository.update(id, { status: 'INACTIVE' });
     await cache.bump(PLAYER_CACHE_RESOURCE);
-    return toPrivatePlayerDto(updated);
+    return viewFor(requesterId, updated);
   },
 };

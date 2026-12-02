@@ -3,6 +3,7 @@ import type { Permission } from '../domain/permissions/catalog.js';
 import { can, type PermissionContext } from '../domain/permissions/can.js';
 import { permissionService } from '../modules/auth/permission.service.js';
 import { forbidden, notFound, unauthorized } from '../shared/errors.js';
+import { uuidParam } from '../shared/validate.js';
 
 export type ResourceContext = Omit<PermissionContext, 'userId'>;
 
@@ -35,4 +36,11 @@ export function authorize(permission: Permission, resolve?: ContextResolver): Re
       next(error);
     }
   };
+}
+
+// Permiso sobre el recurso de :id. Primero el permiso sin recurso (sin él, 403 aunque el id sea inválido
+// o no exista: quien no tiene permiso no puede sondear ids); después el id (404 si es inválido o no existe)
+// y el ámbito del recurso (403 OUT_OF_SCOPE)
+export function authorizeOnResource(permission: Permission, resolve: ContextResolver): RequestHandler[] {
+  return [authorize(permission), uuidParam('id'), authorize(permission, resolve)];
 }

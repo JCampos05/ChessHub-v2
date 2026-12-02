@@ -94,9 +94,13 @@ describe('torneos (RF06, RF09, RNF08)', () => {
         .expect(403);
     });
 
-    it('404 antes que 403 cuando el torneo no existe', async () => {
-      const { token } = await sessionWithRole(app);
-      await request(app).patch(`/api/v1/torneos/${MISSING}`).set(...bearer(token)).send({ name: 'xxx' }).expect(404);
+    // Orden de las verificaciones: permiso (403), id (404) y ámbito (403 OUT_OF_SCOPE). Sin permiso no se distingue un torneo inexistente
+    it('sin permiso responde 403 aunque el torneo no exista, y con permiso 404', async () => {
+      const sinPermiso = await sessionWithRole(app);
+      await request(app).patch(`/api/v1/torneos/${MISSING}`).set(...bearer(sinPermiso.token)).send({ name: 'xxx' }).expect(403);
+
+      const conPermiso = await sessionWithRole(app, 'SUPER_ADMIN');
+      await request(app).patch(`/api/v1/torneos/${MISSING}`).set(...bearer(conPermiso.token)).send({ name: 'xxx' }).expect(404);
     });
   });
 
