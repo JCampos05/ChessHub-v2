@@ -6,6 +6,7 @@ import { userRepository } from '../users/user.repository.js';
 import { logAccess } from './access-log.service.js';
 import type { LoginInput, RegisterInput } from './auth.schemas.js';
 import { burnPasswordCheck, hashPassword, verifyPassword } from './password.js';
+import { LOCK_MINUTES, MAX_FAILED_ATTEMPTS, unknownEmailFailures } from './lockout.js';
 import { sessionRepository } from './session.repository.js';
 import {
   buildRefreshToken,
@@ -16,8 +17,6 @@ import {
   signAccessToken,
 } from './tokens.js';
 
-const MAX_FAILED_ATTEMPTS = 5;
-const LOCK_MINUTES = 15;
 const ABSOLUTE_SESSION_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -74,8 +73,20 @@ export const authService = {
     const user = await userRepository.findByEmail(input.email);
 
     if (!user) {
+      // Un correo que no existe se bloquea igual que uno real: si no, el 429 delataría qué cuentas existen
+      const lock = unknownEmailFailures.isLocked(input.email);
+      if (lock.locked) {
+        await logAccess({ event: 'ACCOUNT_LOCKED', emailAttempted: input.email }, context);
+        throw tooManyRequests('ACCOUNT_LOCKED', 'Cuenta bloqueada temporalmente por intentos fallidos', lock.retryAfterSeconds);
+      }
+
       await burnPasswordCheck(input.password);
       await logAccess({ event: 'LOGIN_FAILED', emailAttempted: input.email }, context);
+      const failure = unknownEmailFailures.recordFailure(input.email);
+      if (failure.locked) {
+        await logAccess({ event: 'ACCOUNT_LOCKED', emailAttempted: input.email }, context);
+        throw tooManyRequests('ACCOUNT_LOCKED', 'Cuenta bloqueada temporalmente por intentos fallidos', failure.retryAfterSeconds);
+      }
       throw unauthorized('INVALID_CREDENTIALS', 'Correo o contraseña incorrectos');
     }
 
