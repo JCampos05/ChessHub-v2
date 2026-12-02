@@ -38,7 +38,8 @@ export function createApp(): Express {
       autoLogging: env.NODE_ENV !== 'test',
     }),
   );
-  app.use(helmet());
+  // La API no se incrusta en marcos de ningún origen (R-SEG-09)
+  app.use(helmet({ frameguard: { action: 'deny' } }));
   app.use(cors({ origin: env.CORS_ORIGINS.length > 0 ? env.CORS_ORIGINS : false }));
   app.use(express.json({ limit: '100kb' }));
   app.use(globalRateLimiter);
