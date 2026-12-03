@@ -22,6 +22,8 @@
 
 ### Verificacion
 - `pnpm test:cov` con Redis real: 142 archivos y 2 299 pruebas aprobadas, sin omitidas. Cobertura global de 97.8 % en sentencias, 93.0 % en ramas, 99.1 % en funciones y 99.1 % en lineas; cada carpeta de `src/domain/` supera 90 % de ramas.
+- `pnpm typecheck` limpio y `pnpm audit` sin vulnerabilidades conocidas.
+- Contra la API en contenedor: script oficial de seguridad 11 de 11 y humo 60 de 60.
 
 ## [0.4.0-e4.2]
 
