@@ -70,6 +70,29 @@ describe('manejador de errores (RNF-12, M-5)', () => {
     expect(body).toMatchObject({ code: 'CONFLICT', message: 'Ya existe un registro con esos datos' });
   });
 
+  it('un error de cliente de Express (estado 4xx) responde ese estado con un mensaje genérico, no 500 (H-08)', () => {
+    const uri = Object.assign(new URIError('URI malformed: /secreta'), { status: 400, statusCode: 400 });
+    const { status, body } = run(uri);
+
+    expect(status).toBe(400);
+    expect(body).toMatchObject({ code: 'BAD_REQUEST', message: 'La petición no es válida' });
+    expect(JSON.stringify(body)).not.toContain('secreta');
+  });
+
+  it('un error de cliente con otro estado 4xx usa CLIENT_ERROR y conserva el estado', () => {
+    const { status, body } = run(Object.assign(new Error('charset'), { status: 415 }));
+
+    expect(status).toBe(415);
+    expect(body['code']).toBe('CLIENT_ERROR');
+  });
+
+  it.each([[{ status: 500 }], [{ statusCode: 302 }], [{ status: '404' }]])(
+    'un estado que no es de cliente (%j) sigue siendo 500',
+    (thrown) => {
+      expect(run(thrown).status).toBe(500);
+    },
+  );
+
   it('un error que no es de la aplicación responde 500 genérico con el id de la petición y sin detalles internos', () => {
     const { status, body } = run(new Error('contraseña de la base: secreta'));
 

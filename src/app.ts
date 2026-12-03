@@ -7,6 +7,7 @@ import { logger } from './lib/logger.js';
 import { errorHandler } from './middlewares/error-handler.js';
 import { notFoundHandler } from './middlewares/not-found.js';
 import { globalRateLimiter } from './middlewares/rate-limit.js';
+import { rejectUnsafeInput } from './middlewares/reject-unsafe-input.js';
 import { requestId } from './middlewares/request-id.js';
 import { auditRouter } from './modules/audit/audit.routes.js';
 import { authRouter } from './modules/auth/auth.routes.js';
@@ -42,6 +43,7 @@ export function createApp(): Express {
   app.use(helmet({ frameguard: { action: 'deny' } }));
   app.use(cors({ origin: env.CORS_ORIGINS.length > 0 ? env.CORS_ORIGINS : false }));
   app.use(express.json({ limit: '100kb' }));
+  app.use(rejectUnsafeInput);
   app.use(globalRateLimiter);
 
   app.get('/', rootInfo);

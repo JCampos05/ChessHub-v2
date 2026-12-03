@@ -16,6 +16,15 @@ function hasProp<K extends string>(value: unknown, key: K): value is Record<K, u
   return typeof value === 'object' && value !== null && key in value;
 }
 
+// Estado 4xx que traen algunos errores de Express y sus módulos (status o statusCode); null si no es uno
+function clientErrorStatus(err: unknown): number | null {
+  for (const key of ['statusCode', 'status'] as const) {
+    const value = hasProp(err, key) ? err[key] : undefined;
+    if (typeof value === 'number' && value >= 400 && value < 500) return value;
+  }
+  return null;
+}
+
 export function errorHandler(err: unknown, req: Request, res: Response, _next: NextFunction): void {
   let statusCode = 500;
   let body: ErrorBody = {
@@ -54,6 +63,15 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
       statusCode,
       code: 'PAYLOAD_TOO_LARGE',
       message: 'El cuerpo de la petición es demasiado grande',
+    };
+  } else if (clientErrorStatus(err) !== null) {
+    // Errores de la petición que lanzan Express o sus módulos 
+    statusCode = clientErrorStatus(err) ?? 400;
+    body = {
+      status: 'error',
+      statusCode,
+      code: statusCode === 400 ? 'BAD_REQUEST' : 'CLIENT_ERROR',
+      message: 'La petición no es válida',
     };
   } else if (hasProp(err, 'code') && err.code === 'P2003') {
     statusCode = 400;

@@ -35,9 +35,12 @@ async function plan(sql: string): Promise<PlanNode[]> {
 // Plan con el recorrido completo de tablas desactivado, solo dentro de esta transacción.
 // Sirve para comprobar que un índice existe y es aplicable cuando el planificador elige un recorrido
 // completo por ser más barato (tablas pequeñas).
-async function planWithoutSeqScan(sql: string): Promise<PlanNode[]> {
+// Con `bitmapOnly` se desactivan además los recorridos por índice simple: con ORDER BY ... LIMIT el planificador puede
+// recorrer la clave primaria en orden y filtrar, y esa elección cambia con las estadísticas y no con el índice.
+async function planWithoutSeqScan(sql: string, options: { bitmapOnly?: boolean } = {}): Promise<PlanNode[]> {
   return prisma.$transaction(async (tx) => {
     await tx.$executeRawUnsafe('SET LOCAL enable_seqscan = off');
+    if (options.bitmapOnly) await tx.$executeRawUnsafe('SET LOCAL enable_indexscan = off');
     return toNodes(await tx.$queryRawUnsafe<PlanRows>(`EXPLAIN (FORMAT JSON) ${sql}`));
   });
 }
@@ -62,6 +65,7 @@ describe('planes de ejecución con tablas grandes (RNF02)', () => {
   it('búsqueda de jugadores por texto usa el índice de trigramas', async () => {
     const nodes = await planWithoutSeqScan(
       `SELECT id FROM players WHERE normalized_name LIKE '%a3f9c2%' ORDER BY id LIMIT 20`,
+      { bitmapOnly: true },
     );
     expect(seqScansOn(nodes, 'players')).toEqual([]);
     expect(nodes.some((node) => node['Node Type'].startsWith('Bitmap Index Scan'))).toBe(true);
