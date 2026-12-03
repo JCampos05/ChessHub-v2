@@ -1,6 +1,6 @@
 {
   "name": "chesshub-backend",
-  "version": "0.4.0-e4.2",
+  "version": "0.5.0-e5.1",
   "private": true,
   "description": "Backend de gestión de eventos y torneos de ajedrez",
   "type": "module",
@@ -16,6 +16,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:cov": "vitest run --coverage",
+    "security": "vitest run tests/security",
     "db:deploy": "prisma migrate deploy",
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
@@ -28,7 +29,8 @@
     "overrides": {
       "lodash": "^4.18.0",
       "effect": "^3.22.1",
-      "uuid": "^11.1.1"
+      "uuid": "^11.1.1",
+      "cross-spawn": "^7.1.0"
     }
   },
   "dependencies": {

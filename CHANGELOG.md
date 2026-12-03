@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.5.0-e5.1]
+
+### Agregado
+- Pruebas de seguridad en `tests/security/` (script `pnpm security`): matriz de acceso por rol y torneo con una prueba de guarda para rutas nuevas, recursos propios y datos de contacto, asignacion masiva, entradas hostiles, endurecimiento de tokens, fuerza bruta, carreras de cuentas y de torneo, resiliencia HTTP y fugas en respuestas y registros.
+- Copia del script oficial `scripts/security_robustness_test.js`.
+- Informe `docs/seguridad.md`: mapa OWASP API Security Top 10 2023, hallazgos con severidad y prueba, y riesgos aceptados.
+
+### Cambiado
+- `POST /auth/login` responde 429 `ACCOUNT_LOCKED` tras cinco fallos seguidos tambien para un correo que no existe.
+- En las operaciones sobre un recurso, quien no tiene el permiso recibe 403 aunque el id no exista.
+- La version del paquete pasa a `0.5.0-e5.1`.
+
+### Corregido
+- `X-Frame-Options` pasa de `SAMEORIGIN` a `DENY`.
+- `PATCH` y `DELETE` de jugadores ya no devuelven datos de contacto a roles que no pueden leerlos.
+- Un byte nulo en el cuerpo (400) o en la consulta (422) y un cuerpo anidado a mas de 64 niveles se rechazan en lugar de terminar en error 500.
+- Una ruta con codificacion de URL rota responde 400 en lugar de 500.
+- Las pruebas de planes de ejecucion ya no dependen de la eleccion del planificador.
+- `pnpm.overrides` fija `cross-spawn` `^7.1.0` (la trae `prisma`) por un aviso critico de inyeccion de comandos en Windows.
+
+### Verificacion
+- `pnpm test:cov` con Redis real: 142 archivos y 2 299 pruebas aprobadas, sin omitidas. Cobertura global de 97.8 % en sentencias, 93.0 % en ramas, 99.1 % en funciones y 99.1 % en lineas; cada carpeta de `src/domain/` supera 90 % de ramas.
+
 ## [0.4.0-e4.2]
 
 ### Agregado

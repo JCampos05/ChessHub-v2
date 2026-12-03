@@ -76,6 +76,7 @@ Las rutas son publicas. El documento se arma una sola vez, a partir de los mismo
 | `pnpm typecheck` | Verificacion de tipos |
 | `pnpm test` | Pruebas unitarias y de integracion |
 | `pnpm test:cov` | Pruebas con cobertura (umbral 70 %) |
+| `pnpm security` | Solo las pruebas de seguridad (`tests/security/`) |
 | `pnpm db:deploy` | Aplica las migraciones |
 | `pnpm db:seed` | Catalogo de roles y administrador de desarrollo |
 | `pnpm smoke` | Pruebas de humo contra el servidor en marcha |
@@ -294,5 +295,9 @@ Los errores tienen la forma `{ status, statusCode, code, message, errors? }`.
 - Contrasenas con bcrypt (costo 12; 4 solo con `NODE_ENV=test`).
 - JWT con sesion verificada en base de datos en cada peticion.
 - Refresh token con rotacion y deteccion de reutilizacion.
-- Bloqueo temporal tras 5 intentos fallidos y limite de peticiones.
-- Los datos de contacto de jugadores no salen en respuestas publicas.
+- Bloqueo temporal tras 5 intentos fallidos, exista o no la cuenta, y limite de peticiones.
+- Permisos por rol y ambito comprobados antes de buscar el recurso.
+- Entradas con bytes nulos o anidadas en exceso se rechazan; los errores no incluyen trazas ni SQL.
+- Los datos de contacto de jugadores no salen en respuestas publicas ni a roles sin permiso para leerlos.
+
+El informe de la auditoria (mapa OWASP API 2023, hallazgos, riesgos aceptados y como ejecutar las pruebas) esta en [docs/seguridad.md](docs/seguridad.md).
