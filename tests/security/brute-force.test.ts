@@ -1,6 +1,11 @@
+import express from 'express';
 import request from 'supertest';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
+import { errorHandler } from '../../src/middlewares/error-handler.js';
+import { createRateLimiter } from '../../src/middlewares/rate-limit.js';
+import { authRouter } from '../../src/modules/auth/auth.routes.js';
+import { unknownEmailFailures } from '../../src/modules/auth/lockout.js';
 import { loginUser, registerUser, uniqueEmail } from '../helpers/auth.js';
 import { prisma } from '../helpers/db.js';
 
@@ -81,5 +86,119 @@ describe('[RNF13-plan][R-SEG-06] bloqueo por fallos consecutivos', () => {
     const ok = await loginUser(app, email);
     expect(ok.status).toBe(200);
     expect(typeof ok.body.token).toBe('string');
+  });
+});
+
+describe('[RNF13-plan][R-SEG-06][RF-ACC-04] cuenta real: bloqueo, reinicio y vencimiento', () => {
+  it('cuatro fallos dan 401 y el quinto 429 con Retry-After entero de hasta 15 minutos', async () => {
+    const { email } = await registerUser(app);
+    const respuestas = await intentos(email, 5);
+    expect(respuestas.map((r) => r.status)).toEqual([401, 401, 401, 401, 429]);
+
+    const retry = Number(respuestas[4]!.headers['retry-after']);
+    expect(Number.isInteger(retry)).toBe(true);
+    expect(retry).toBeGreaterThan(0);
+    expect(retry).toBeLessThanOrEqual(900);
+    expect(respuestas[4]!.body.code).toBe('ACCOUNT_LOCKED');
+  });
+
+  it('un inicio de sesión correcto antes del bloqueo reinicia el conteo', async () => {
+    const { email } = await registerUser(app);
+    expect((await intentos(email, 3)).map((r) => r.status)).toEqual([401, 401, 401]);
+    expect((await loginUser(app, email)).status).toBe(200);
+    expect((await intentos(email, 5)).map((r) => r.status)).toEqual([401, 401, 401, 401, 429]);
+  });
+
+  it('con la cuenta bloqueada, ni la contraseña correcta entra', async () => {
+    const { email } = await registerUser(app);
+    await intentos(email, 5);
+    const res = await loginUser(app, email);
+    expect(res.status).toBe(429);
+    expect(res.body.code).toBe('ACCOUNT_LOCKED');
+    expect(res.body.token).toBeUndefined();
+  });
+
+  it('al vencer el bloqueo la cuenta entra de nuevo y el conteo empieza de cero', async () => {
+    const { email } = await registerUser(app);
+    await intentos(email, 5);
+    // El vencimiento se simula moviendo la marca de la base: el reloj del servidor no se toca
+    await prisma.user.update({ where: { email }, data: { lockedUntil: new Date(Date.now() - 1000) } });
+
+    // Un fallo después del vencimiento cuenta como el primero
+    expect((await intentos(email, 1)).map((r) => r.status)).toEqual([401]);
+    expect((await loginUser(app, email)).status).toBe(200);
+  });
+
+  it('cuenta real y correo inexistente se comportan igual también tras el vencimiento', async () => {
+    const { email: real } = await registerUser(app);
+    const fantasma = uniqueEmail('fantasma');
+    await intentos(real, 5);
+    await intentos(fantasma, 5);
+
+    // Vencimiento: la cuenta real por su marca en la base y el correo inexistente por su contador
+    await prisma.user.update({ where: { email: real }, data: { lockedUntil: new Date(Date.now() - 1000) } });
+    unknownEmailFailures.reset(fantasma);
+
+    const delReal = await intentos(real, 5);
+    const delFantasma = await intentos(fantasma, 5);
+    expect(delReal.map((r) => r.status)).toEqual([401, 401, 401, 401, 429]);
+    expect(delFantasma.map((r) => r.status)).toEqual(delReal.map((r) => r.status));
+  });
+
+  it('el bloqueo de una cuenta no afecta a otra cuenta real', async () => {
+    const { email: bloqueada } = await registerUser(app);
+    const { email: libre } = await registerUser(app);
+    await intentos(bloqueada, 5);
+    expect((await loginUser(app, bloqueada)).status).toBe(429);
+    expect((await loginUser(app, libre)).status).toBe(200);
+  });
+
+  it('un bloqueo de una cuenta real y el de un correo inexistente tienen la misma forma', async () => {
+    const { email } = await registerUser(app);
+    const real = (await intentos(email, 5))[4]!;
+    const fantasma = (await intentos(uniqueEmail('fantasma'), 5))[4]!;
+
+    expect(Object.keys(fantasma.body).sort()).toEqual(Object.keys(real.body).sort());
+    expect(fantasma.body.message).toBe(real.body.message);
+    expect(Math.abs(Number(fantasma.headers['retry-after']) - Number(real.headers['retry-after']))).toBeLessThanOrEqual(2);
+  });
+});
+
+describe('[RNF13-plan][R-SEG-06] límite por IP con el limitador activo', () => {
+  // La aplicación real desactiva los limitadores en pruebas para no frenar la suite; aquí se monta el router de
+  // autenticación detrás de un limitador activo con el mismo límite (10 por minuto) de /auth/*
+  const limitada = express();
+  limitada.use(express.json());
+  limitada.use('/api/v1/auth', createRateLimiter({ windowMs: 60_000, limit: 10, skipInTest: false }), authRouter);
+  limitada.use(errorHandler);
+
+  it('la petición número 11 desde la misma IP responde 429 TOO_MANY_REQUESTS con Retry-After', async () => {
+    const estados: number[] = [];
+    let ultima: request.Response | undefined;
+    for (let i = 0; i < 11; i += 1) {
+      // Correos distintos: aquí se prueba el límite por IP, no el bloqueo por cuenta
+      ultima = await request(limitada).post('/api/v1/auth/login').send({ email: uniqueEmail('ip'), password: 'Incorrecta1' });
+      estados.push(ultima.status);
+    }
+    expect(estados.slice(0, 10)).toEqual(Array(10).fill(401));
+    expect(estados[10]).toBe(429);
+    expect(ultima!.body.code).toBe('TOO_MANY_REQUESTS');
+    expect(Number(ultima!.headers['retry-after'])).toBeGreaterThan(0);
+    expect(Number.isInteger(Number(ultima!.headers['retry-after']))).toBe(true);
+  });
+
+  it('con el límite superado ni siquiera una contraseña correcta llega al servicio de acceso', async () => {
+    const { email } = await registerUser(app);
+    const res = await request(limitada).post('/api/v1/auth/login').send({ email, password: 'Clave12345' });
+    expect(res.status).toBe(429);
+    expect(res.body.token).toBeUndefined();
+  });
+
+  it('la aplicación real no limita en pruebas: más de diez accesos seguidos no se frenan por IP', async () => {
+    const estados: number[] = [];
+    for (let i = 0; i < 12; i += 1) {
+      estados.push((await loginUser(app, uniqueEmail('libre'), 'Incorrecta1')).status);
+    }
+    expect(estados).not.toContain(429);
   });
 });
