@@ -43,7 +43,8 @@ el límite por IP de `/auth/*`.
 - **Orden de verificación** en operaciones sobre un recurso: 401 sin token, 403 `FORBIDDEN` sin el permiso, 404 si el id
   no existe o está mal formado, 403 `OUT_OF_SCOPE` fuera del ámbito.
 - **Fuerza bruta**: cinco contraseñas incorrectas seguidas bloquean el correo 15 minutos (429 `ACCOUNT_LOCKED` con
-  `Retry-After`), exista o no la cuenta. Además, 10 peticiones por minuto en `/auth/*` y 120 en total por IP.
+  `Retry-After`), exista o no la cuenta. Además, por omisión, 10 peticiones por minuto en `/auth/*` y 120 en total por
+  IP (configurables). `GET` y `HEAD` de la consulta de salud no cuentan para el límite total.
 - **Tokens**: se rechazan con 401 la firma alterada, otro algoritmo (incluido `none`), el token vencido, sin sesión o
   con una sesión ajena, cerrada o vencida. Una cuenta desactivada recibe 403 `ACCOUNT_DISABLED`.
 - **Entradas**: validación con Zod en el borde; un byte nulo o un cuerpo anidado a más de 64 niveles se rechazan.
@@ -78,7 +79,8 @@ el límite por IP de `/auth/*`.
 | Bloqueo de cuentas ajenas | Quien conozca un correo puede bloquearlo 15 minutos fallando a propósito; el límite por IP lo frena en parte | Vigilar los eventos `ACCOUNT_LOCKED` de la bitácora de accesos |
 | El registro revela si un correo existe | `POST /auth/register` responde 409 por contrato | Mantener el límite por IP |
 | Id de la cuenta en el historial de resultados | Es un identificador interno, sin nombre, correo ni teléfono; saber quién corrigió un resultado es parte de la trazabilidad | Ocultarlo a quien no administra el torneo si deja de ser necesario |
-| Contadores en memoria | El bloqueo de correos inexistentes y los límites por IP viven en cada proceso: con varias réplicas se multiplican | Moverlos a Redis antes de escalar horizontalmente |
+| Contadores en memoria | Con `WEB_CONCURRENCY` mayor que 1 los límites por IP se reparten entre procesos y el bloqueo de correos inexistentes se suma en Redis; con Redis caído vuelve a contarse por proceso. Entre varias réplicas del contenedor los límites por IP se multiplican | Mover los límites a un almacén común antes de usar réplicas |
+| Salud sin límite | La consulta de salud toca la base y Redis y no tiene límite en la aplicación | Limitarla en el proxy si el servicio queda expuesto |
 | Límites por IP detrás de un proxy | Sin configurar `trust proxy`, todas las peticiones comparten la IP del proxy | Configurarlo con la lista de proxies de confianza al desplegar detrás de uno |
 | Tiempos máximos del servidor HTTP | Se usan los valores por omisión de Node para cabeceras y petición | Fijarlos según el despliegue o delegarlos al proxy |
 | Caché de las respuestas de autenticación | `/auth/*` no envía `Cache-Control: no-store` | Añadirlo o imponerlo en el proxy |

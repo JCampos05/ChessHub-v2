@@ -70,9 +70,21 @@ docker compose up -d --build
 | `CORS_ORIGINS` | `http://localhost:5173` | Orígenes permitidos, separados por coma. Un origen no listado no recibe cabeceras CORS |
 | `MAIL_FROM`, `APP_BASE_URL` | ver `docker-compose.yml` | Remitente y URL base de los correos |
 | `LOG_LEVEL` | `info` | Nivel de registro |
+| `WEB_CONCURRENCY` | `1` | Procesos que atienden peticiones (1 a 16). Ver «Varios procesos» |
+| `DB_POOL_MAX` | `10` | Conexiones máximas a PostgreSQL por proceso (hasta 90 entre todos) |
+| `RATE_LIMIT_GLOBAL_PER_MINUTE`, `RATE_LIMIT_AUTH_PER_MINUTE` | `120`, `10` | Peticiones por IP y por minuto: en total y en las rutas de acceso. La consulta de salud no cuenta para el total |
 | `REPORT_WORKERS`, `REPORT_TIMEOUT_MS`, `REPORT_INLINE_MAX_ROWS` | `2`, `10000`, `2000` | Hilos de cálculo, tiempo máximo (ms) y umbral para calcular en línea los reportes |
 | `BACKUP_INTERVAL_HOURS` | `24` | Horas entre respaldos automáticos (entero, mínimo 1) |
 | `BACKUP_RETENTION_DAYS` | `7` | Días que se conserva cada respaldo |
+
+### Varios procesos
+
+Un proceso de Node usa un solo núcleo. Con `WEB_CONCURRENCY` mayor que 1 un proceso principal reparte las peticiones entre varios y reemplaza al que caiga; si caen más de cinco en un minuto, detiene el servicio para que el contenedor se reinicie. Las cifras medidas están en [rendimiento.md](rendimiento.md).
+
+- Requiere `REDIS_URL` (Compose ya la define). `WEB_CONCURRENCY` por `DB_POOL_MAX` no puede pasar de 90 y cada límite por IP debe ser al menos `WEB_CONCURRENCY`; si no, la API no arranca y dice qué variable corregir.
+- Cada proceso aplica la parte entera de límite entre procesos. La suma nunca supera lo configurado, pero un cliente puede recibir 429 antes de alcanzarlo.
+- Las colas de notificaciones y eventos se consumen en un solo proceso.
+- Con Redis caído cada proceso usa su propia caché de respaldo y no se enteran de las escrituras de los demás: un dato puede verse desactualizado hasta `CACHE_TTL_SECONDS`. El bloqueo de correos inexistentes vuelve a contarse por proceso.
 
 ## 4. Migraciones y primer administrador
 

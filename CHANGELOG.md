@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.0.0]
+
+### Agregado
+- Varios procesos de la API con `WEB_CONCURRENCY` (1 por omision): un proceso principal reparte las peticiones, reemplaza al que cae y apaga en orden. Las colas se consumen en un solo proceso.
+- Variables `RATE_LIMIT_GLOBAL_PER_MINUTE` (120), `RATE_LIMIT_AUTH_PER_MINUTE` (10) y `DB_POOL_MAX` (10); `docker-compose.yml` las pasa al contenedor.
+- Datos ficticios de carga (`pnpm db:seed:load`): 200 torneos, 5 000 jugadores y una cuenta lectora sin roles. Se niega a correr en produccion.
+- Informe `docs/rendimiento.md`.
+
+### Cambiado
+- El guion de k6 usa la cuenta lectora y agrega la busqueda de torneos en convocatoria; conserva etapas y umbrales.
+- `GET` y `HEAD` de la consulta de salud no cuentan para el limite global.
+- Con varios procesos los limites por IP se reparten entre ellos y el bloqueo de correos inexistentes se suma en Redis.
+- La version del paquete pasa a `1.0.0`.
+
+### Corregido
+- Un recurso sin escrituras no tenia version de cache en Redis y cada lectura contaba un fallo: la primera lectura la crea.
+
+### Verificacion
+- Carga y pico con k6 (hasta 250 usuarios virtuales) con 4 procesos: p95 de 95 ms, 0 % de peticiones fallidas, 100 % de comprobaciones, 352 peticiones por segundo, sin reinicios y cerca de 94 % de aciertos de Redis. Con un solo proceso el p95 queda entre 670 y 715 ms y no cumple el umbral de 200 ms.
+- Contra la API en contenedor con la configuracion por omision: humo y script oficial de seguridad en verde.
+
 ## [0.5.0-e5.1]
 
 ### Agregado

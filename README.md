@@ -38,6 +38,15 @@ Notificaciones de cambios de estado (opcional):
 
 Con `REDIS_URL` la cola vive en Redis (BullMQ); sin ella, en memoria del proceso.
 
+Capacidad y limites (opcional):
+
+| Variable | Descripcion | Por omision |
+|---|---|---|
+| `WEB_CONCURRENCY` | Procesos que atienden peticiones, de 1 a 16. Con mas de 1 exige `REDIS_URL` | 1 |
+| `DB_POOL_MAX` | Conexiones a PostgreSQL por proceso, hasta 90 entre todos | 10 |
+| `RATE_LIMIT_GLOBAL_PER_MINUTE` | Peticiones por IP y por minuto; la consulta de salud no cuenta | 120 |
+| `RATE_LIMIT_AUTH_PER_MINUTE` | Peticiones por IP y por minuto en `/auth/*` | 10 |
+
 ```bash
 pnpm install
 docker compose up -d postgres redis mailpit
@@ -79,7 +88,12 @@ Las rutas son publicas. El documento se arma una sola vez, a partir de los mismo
 | `pnpm security` | Solo las pruebas de seguridad (`tests/security/`) |
 | `pnpm db:deploy` | Aplica las migraciones |
 | `pnpm db:seed` | Catalogo de roles y administrador de desarrollo |
+| `pnpm db:seed:load` | Datos ficticios para las pruebas de carga (no corre en produccion) |
 | `pnpm smoke` | Pruebas de humo contra el servidor en marcha |
+
+## Rendimiento
+
+El guion `scripts/k6_load_test.js` somete la API a 100 usuarios virtuales sostenidos y un pico de 250. Con `WEB_CONCURRENCY=4` cumple p95 menor que 200 ms y menos de 1 % de errores; con un solo proceso el p95 no llega a la meta. Mediciones, entorno y como repetirlo: [docs/rendimiento.md](docs/rendimiento.md).
 
 ## Pruebas
 
@@ -99,7 +113,7 @@ La prueba de rendimiento (`tests/integration/read-performance.test.ts`) carga 50
 
 El flujo `.github/workflows/ci.yml` se ejecuta en cada push, etiqueta `v*` y pull request: levanta PostgreSQL 16 y Redis 7 (con `TEST_REDIS_URL` corre la prueba de la cola BullMQ real; sin esa variable se omite), instala con `pnpm install --frozen-lockfile`, genera el cliente de Prisma y corre `pnpm typecheck`, `pnpm test:cov` (umbral global de 70 %) y `pnpm build`; ademas construye la imagen de Docker. Para reproducirlo en local basta con `pnpm typecheck && pnpm test:cov && pnpm build`.
 
-**Cobertura:** el umbral global es de 70 % y la logica pura de `src/domain/` se mantiene por encima de 90 % de ramas en cada carpeta. La medicion excluye `src/server.ts`, `src/worker.ts` y el cliente generado de Prisma (`src/generated/`): los dos primeros solo conectan procesos y senales, y su logica vive en `src/worker-runtime.ts`, que si se mide. Tambien se excluyen los archivos que corren dentro de un hilo de calculo de reportes (`src/modules/reporting/report.worker.ts` y `src/lib/worker-thread.ts`), porque la cobertura de V8 no mide un hilo aparte; su logica vive en `src/lib/worker-protocol.ts`, que si se mide, y el pool real se prueba de extremo a extremo.
+**Cobertura:** el umbral global es de 70 % y la logica pura de `src/domain/` se mantiene por encima de 90 % de ramas en cada carpeta. La medicion excluye los puntos de entrada (`src/server.ts`, `src/primary.ts`, `src/http-process.ts` y `src/worker.ts`) y el cliente generado de Prisma (`src/generated/`): los primeros solo conectan procesos y senales, y su logica vive en `src/lib/cluster-supervisor.ts` y `src/worker-runtime.ts`, que si se miden. Tambien se excluyen los archivos que corren dentro de un hilo de calculo de reportes (`src/modules/reporting/report.worker.ts` y `src/lib/worker-thread.ts`), porque la cobertura de V8 no mide un hilo aparte; su logica vive en `src/lib/worker-protocol.ts`, que si se mide, y el pool real se prueba de extremo a extremo.
 
 ## Respaldo y operacion
 
@@ -124,14 +138,16 @@ src/
   domain/        logica pura (coincidencia de nombres, edad, cache, permisos, emparejamiento suizo, desempates, Elo, reportes)
   modules/       auth, users, players, categories, tournaments, registrations, rounds, pairings, games, notifications, audit, events, summaries, reporting, health, docs
   app.ts         createApp()
-  server.ts      arranque y cierre ordenado
+  server.ts      punto de entrada: un proceso o varios
+  primary.ts     proceso principal cuando hay varios
+  http-process.ts  arranque y cierre ordenado del proceso que atiende peticiones
   modules/reporting/usecases/  casos de uso de reportes (clasificacion, analitica, balance y datos de exportacion)
   worker.ts      consumidores independientes (notificaciones y eventos)
   worker-runtime.ts  arranque y cierre de los consumidores y del barrido de eventos
 prisma/          esquema, migraciones y semilla
 tests/           unit, integration y e2e
-scripts/         pruebas de humo, respaldo y restauracion
-docs/            guia de operacion
+scripts/         pruebas de humo, carga, respaldo y restauracion
+docs/            operacion, seguridad y rendimiento
 ```
 
 ## Endpoints de la version actual
