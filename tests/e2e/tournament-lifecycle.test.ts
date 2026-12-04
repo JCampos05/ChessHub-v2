@@ -45,7 +45,6 @@ describe('recorrido del ciclo de vida de un torneo', () => {
   beforeAll(async () => {
     await resetDb();
     await closeNotificationQueue();
-    await startNotificationConsumer();
     admin = await sessionWithRole(app, 'FEDERATION_ADMIN');
     outsider = await sessionWithRole(app);
   });
@@ -284,6 +283,8 @@ describe('recorrido del ciclo de vida de un torneo', () => {
     });
 
     it('[RF19-23] la notificación llega a quien creó el torneo y a nadie más', async () => {
+      // El consumidor arranca con todos los cambios ya confirmados: así ningún trabajo se adelanta a su transacción
+      await startNotificationConsumer();
       await queue().drain();
       const mine = await api.get(`${V1}/notificaciones`, { token: admin.token });
       expect(mine.status).toBe(200);
