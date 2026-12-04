@@ -114,6 +114,19 @@ describe('CacheService (RF13, RNF04)', () => {
       expect(fallbackSet).not.toHaveBeenCalled();
     });
 
+    it('[RNF15-plan] crea la versión de un recurso en la primera lectura y no la vuelve a tocar', async () => {
+      const primary = memory();
+      const { cache } = service(primary);
+      const incr = vi.spyOn(primary, 'incr');
+
+      await cache.getOrLoad('players', { page: 1 }, async () => 'x');
+      await cache.getOrLoad('players', { page: 1 }, async () => 'x');
+      await cache.getOrLoad('players', { page: 2 }, async () => 'y');
+
+      expect(incr).toHaveBeenCalledTimes(1);
+      expect(await primary.get('cache:ver:players')).toBe('1');
+    });
+
     it('bump incrementa la versión compartida', async () => {
       const primary = memory();
       const { cache } = service(primary);

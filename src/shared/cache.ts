@@ -105,7 +105,9 @@ export class CacheService {
     let remote = '0';
     if (this.options.primary) {
       try {
-        remote = (await this.options.primary.get(this.versionKey(resource))) ?? '0';
+        const key = this.versionKey(resource);
+        // Un recurso sin escrituras aún no tiene versión: se crea para que cada lectura no cuente como fallo
+        remote = (await this.options.primary.get(key)) ?? String(await this.options.primary.incr(key));
       } catch (error) {
         this.report(error);
         remote = 'x';
