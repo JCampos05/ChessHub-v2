@@ -173,6 +173,26 @@ describe('cliente Redis (RNF04, M-3)', () => {
       expect(onError).not.toHaveBeenCalled();
     });
 
+    it('[RNF15-plan] el almacén de fallos suma, bloquea sin alargar el plazo y borra', async () => {
+      const redis = await loadRedis(REDIS_URL!);
+      close = redis.closeRedis;
+      await ready(redis.getRedis()!);
+      const store = redis.redisFailureStore(redis.getRedis()!);
+      const counter = key();
+      const lock = key();
+
+      expect(await store.remainingMs(lock)).toBeLessThanOrEqual(0);
+      expect([await store.increment(counter, 30_000), await store.increment(counter, 30_000)]).toEqual([1, 2]);
+      expect(await store.remainingMs(counter)).toBeGreaterThan(0);
+
+      await store.create(lock, 30_000);
+      await store.create(lock, 600_000);
+      expect(await store.remainingMs(lock)).toBeLessThanOrEqual(30_000);
+
+      await store.remove(counter, lock);
+      expect(await store.remainingMs(lock)).toBeLessThanOrEqual(0);
+    });
+
     it('cerrar deja el cliente anterior sin conexión y la siguiente llamada crea uno nuevo', async () => {
       const redis = await loadRedis(REDIS_URL!);
       const first = redis.getRedis()!;

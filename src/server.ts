@@ -1,41 +1,11 @@
-import { createApp } from './app.js';
+import cluster from 'node:cluster';
 import { env } from './config/env.js';
-import { logger } from './lib/logger.js';
-import { prisma } from './lib/prisma.js';
-import { closeRedis } from './lib/redis.js';
-import { closeReportPool } from './modules/reporting/report.compute.js';
-import { startWorkers, stopWorkers } from './worker-runtime.js';
 
-const app = createApp();
-const server = app.listen(env.PORT, () => {
-  logger.info({ port: env.PORT, env: env.NODE_ENV }, 'Servidor escuchando');
-});
-
-// Consumidores integrados: con WORKER_ENABLED=false otro proceso (pnpm worker) atiende las colas
-if (env.WORKER_ENABLED) await startWorkers();
-
-let closing = false;
-
-// Cierre ordenado: deja de aceptar peticiones, termina las activas, detiene los trabajadores y cierra Redis y Prisma
-async function shutdown(signal: string): Promise<void> {
-  if (closing) return;
-  closing = true;
-  logger.info({ signal }, 'Cerrando el servidor');
-
-  const forced = setTimeout(() => {
-    logger.error('Cierre forzado por tiempo de espera');
-    process.exit(1);
-  }, 10_000);
-  forced.unref();
-
-  server.close(async () => {
-    await stopWorkers();
-    await closeReportPool();
-    await closeRedis();
-    await prisma.$disconnect();
-    process.exit(0);
-  });
+// Con WEB_CONCURRENCY mayor que 1 el proceso principal solo reparte y vigila; las importaciones son
+// diferidas para que no abra conexiones a la base ni a Redis
+if (env.WEB_CONCURRENCY > 1 && cluster.isPrimary) {
+  const { startPrimary } = await import('./primary.js');
+  startPrimary();
+} else {
+  await import('./http-process.js');
 }
-
-process.on('SIGTERM', () => void shutdown('SIGTERM'));
-process.on('SIGINT', () => void shutdown('SIGINT'));

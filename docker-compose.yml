@@ -67,6 +67,8 @@ services:
       RATE_LIMIT_GLOBAL_PER_MINUTE: ${RATE_LIMIT_GLOBAL_PER_MINUTE:-120}
       RATE_LIMIT_AUTH_PER_MINUTE: ${RATE_LIMIT_AUTH_PER_MINUTE:-10}
       DB_POOL_MAX: ${DB_POOL_MAX:-10}
+      # Procesos de la API; con más de uno, DB_POOL_MAX se aplica a cada proceso
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-1}
     ports:
       - "${PORT:-3000}:3000"
 

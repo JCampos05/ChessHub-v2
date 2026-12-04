@@ -2,6 +2,7 @@ import { Redis } from 'ioredis';
 import { env } from '../config/env.js';
 import type { KeyValueStore } from '../shared/cache.js';
 import { logger } from './logger.js';
+import type { FailureStore } from './shared-failure-tracker.js';
 
 // Cliente único (singleton). Sin REDIS_URL no se crea y la aplicación funciona solo con la caché en memoria.
 let client: Redis | null | undefined;
@@ -48,7 +49,27 @@ export function redisStore(redis: Redis): KeyValueStore {
   };
 }
 
-export type RedisState = 'up' | 'down' | 'disabled';
+export function redisFailureStore(redis: Redis): FailureStore {
+  return {
+    async remainingMs(key) {
+      return redis.pttl(key);
+    },
+    async increment(key, ttlMs) {
+      const replies = await redis.multi().incr(key).pexpire(key, ttlMs).exec();
+      const [error, total] = replies?.[0] ?? [new Error('Redis no devolvió el contador'), null];
+      if (error) throw error;
+      return Number(total);
+    },
+    async create(key, ttlMs) {
+      await redis.set(key, '1', 'PX', ttlMs, 'NX');
+    },
+    async remove(...keys) {
+      await redis.del(...keys);
+    },
+  };
+}
+
+export type RedisState ='up' | 'down' | 'disabled';
 
 // Objeto (no función suelta) para poder sustituirlo en las pruebas de salud
 export const redisHealth = {

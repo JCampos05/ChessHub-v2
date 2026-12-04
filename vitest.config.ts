@@ -35,6 +35,8 @@ export default defineConfig({
       // El archivo del hilo corre en otro hilo, donde V8 no mide la cobertura; su lógica vive en worker-protocol.ts
       exclude: [
         'src/server.ts',
+        'src/primary.ts',
+        'src/http-process.ts',
         'src/worker.ts',
         'src/lib/worker-thread.ts',
         'src/modules/reporting/report.worker.ts',

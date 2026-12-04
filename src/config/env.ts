@@ -6,6 +6,7 @@ const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'
 
 const MIN_BCRYPT_COST = 12;
 const MAX_BCRYPT_COST = 15;
+const MAX_TOTAL_CONNECTIONS = 90;
 
 // Solo 'true' o 'false': z.coerce.boolean() tomaría cualquier texto no vacío (incluido 'false') como verdadero
 const booleanFlag = (fallback: 'true' | 'false') =>
@@ -51,6 +52,9 @@ const envSchema = z.object({
     // Conexiones máximas del pool; el tope deja margen bajo el max_connections de PostgreSQL (100)
     DB_POOL_MAX: z.coerce.number().int().min(1).max(90).default(10),
 
+    // Procesos que atienden HTTP; con más de uno un proceso principal los reparte y vigila
+    WEB_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(1),
+
     // Cola de notificaciones: el servidor arranca el consumidor salvo que se desactive (réplicas solo HTTP)
     WORKER_ENABLED: booleanFlag('true'),
     NOTIFICATION_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
@@ -88,6 +92,25 @@ const envSchema = z.object({
         path: ['BCRYPT_COST'],
         message: `fuera de NODE_ENV=test debe ser al menos ${MIN_BCRYPT_COST}`,
       });
+    }
+
+    if (cfg.WEB_CONCURRENCY > 1) {
+      // Las colas, la caché y los contadores tienen que ser comunes a todos los procesos
+      if (!cfg.REDIS_URL) {
+        ctx.addIssue({ code: 'custom', path: ['REDIS_URL'], message: 'es obligatoria con WEB_CONCURRENCY mayor que 1' });
+      }
+      if (cfg.WEB_CONCURRENCY * cfg.DB_POOL_MAX > MAX_TOTAL_CONNECTIONS) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['DB_POOL_MAX'],
+          message: `multiplicado por WEB_CONCURRENCY no puede pasar de ${MAX_TOTAL_CONNECTIONS}`,
+        });
+      }
+      for (const name of ['RATE_LIMIT_GLOBAL_PER_MINUTE', 'RATE_LIMIT_AUTH_PER_MINUTE'] as const) {
+        if (cfg[name] < cfg.WEB_CONCURRENCY) {
+          ctx.addIssue({ code: 'custom', path: [name], message: 'no puede ser menor que WEB_CONCURRENCY' });
+        }
+      }
     }
 
     if (cfg.NODE_ENV === 'production') {

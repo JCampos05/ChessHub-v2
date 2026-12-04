@@ -2,7 +2,7 @@ import express from 'express';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { errorHandler } from '../../src/middlewares/error-handler.js';
-import { createGlobalRateLimiter, createRateLimiter } from '../../src/middlewares/rate-limit.js';
+import { createGlobalRateLimiter, createRateLimiter, perProcessLimit } from '../../src/middlewares/rate-limit.js';
 
 // Aplicación mínima con el límite global activo, las dos rutas de salud y una ruta cualquiera
 function limitada(limit: number) {
@@ -54,6 +54,18 @@ describe('límite global configurable (RNF15-plan, C-18)', () => {
 
     await request(app).post('/api/v1/health').expect(429);
     await request(app).get('/api/v1/health/detalle').expect(429);
+  });
+});
+
+describe('límite repartido entre procesos (RNF15-plan, C-18)', () => {
+  it.each([
+    [120, 1, 120],
+    [10, 4, 2],
+    [120, 4, 30],
+    [4, 4, 1],
+  ])('[RNF15-plan] con límite %i y %i procesos cada uno admite %i', (limite, procesos, esperado) => {
+    expect(perProcessLimit(limite, procesos)).toBe(esperado);
+    expect(perProcessLimit(limite, procesos) * procesos).toBeLessThanOrEqual(limite);
   });
 });
 

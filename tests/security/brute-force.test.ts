@@ -137,7 +137,7 @@ describe('[RNF13-plan][R-SEG-06][RF-ACC-04] cuenta real: bloqueo, reinicio y ven
 
     // Vencimiento: la cuenta real por su marca en la base y el correo inexistente por su contador
     await prisma.user.update({ where: { email: real }, data: { lockedUntil: new Date(Date.now() - 1000) } });
-    unknownEmailFailures.reset(fantasma);
+    await unknownEmailFailures.reset(fantasma);
 
     const delReal = await intentos(real, 5);
     const delFantasma = await intentos(fantasma, 5);

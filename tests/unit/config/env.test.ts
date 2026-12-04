@@ -240,6 +240,37 @@ describe('parseEnv (C-40)', () => {
     });
   });
 
+  describe('varios procesos (RNF15-plan, C-34)', () => {
+    const varios = { ...base, WEB_CONCURRENCY: '4', REDIS_URL: 'redis://localhost:6379' };
+
+    it('[RNF15-plan] por omisión hay un solo proceso y no exige Redis', () => {
+      expect(parseEnv(base).WEB_CONCURRENCY).toBe(1);
+    });
+
+    it('[RNF15-plan] admite varios procesos con Redis y conexiones dentro del tope', () => {
+      expect(parseEnv({ ...varios, DB_POOL_MAX: '22' }).WEB_CONCURRENCY).toBe(4);
+    });
+
+    it.each(['0', '17', '1.5', 'auto'])('[RNF15-plan] rechaza WEB_CONCURRENCY=%s', (value) => {
+      expect(() => parseEnv({ ...varios, WEB_CONCURRENCY: value })).toThrow('WEB_CONCURRENCY');
+    });
+
+    it('[RNF15-plan] exige Redis con más de un proceso', () => {
+      expect(() => parseEnv({ ...base, WEB_CONCURRENCY: '2' })).toThrow('REDIS_URL');
+    });
+
+    it('[RNF15-plan] rechaza más de 90 conexiones entre todos los procesos', () => {
+      expect(() => parseEnv({ ...varios, DB_POOL_MAX: '23' })).toThrow('DB_POOL_MAX');
+    });
+
+    it.each(['RATE_LIMIT_GLOBAL_PER_MINUTE', 'RATE_LIMIT_AUTH_PER_MINUTE'])(
+      '[RNF15-plan] rechaza %s menor que el número de procesos',
+      (name) => {
+        expect(() => parseEnv({ ...varios, [name]: '3' })).toThrow(name);
+      },
+    );
+  });
+
   it('trata las variables vacías como no definidas', () => {
     const env = parseEnv({ ...base, SMTP_USER: '', PORT: '' });
 

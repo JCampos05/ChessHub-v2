@@ -39,6 +39,14 @@ export function createGlobalRateLimiter(limit: number, options: { skipInTest?: b
   return createRateLimiter({ windowMs: 60_000, limit, exempt: isHealthCheck, ...options });
 }
 
-export const authRateLimiter = createRateLimiter({ windowMs: 60_000, limit: env.RATE_LIMIT_AUTH_PER_MINUTE });
+// Cada proceso cuenta en su memoria: se reparte el límite para que la suma nunca pase de lo configurado
+export const perProcessLimit = (limit: number, processes: number): number => Math.max(1, Math.floor(limit / processes));
 
-export const globalRateLimiter = createGlobalRateLimiter(env.RATE_LIMIT_GLOBAL_PER_MINUTE);
+export const authRateLimiter = createRateLimiter({
+  windowMs: 60_000,
+  limit: perProcessLimit(env.RATE_LIMIT_AUTH_PER_MINUTE, env.WEB_CONCURRENCY),
+});
+
+export const globalRateLimiter = createGlobalRateLimiter(
+  perProcessLimit(env.RATE_LIMIT_GLOBAL_PER_MINUTE, env.WEB_CONCURRENCY),
+);

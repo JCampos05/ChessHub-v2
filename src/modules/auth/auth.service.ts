@@ -74,7 +74,7 @@ export const authService = {
 
     if (!user) {
       // Un correo que no existe se bloquea igual que uno real: si no, el 429 delataría qué cuentas existen
-      const lock = unknownEmailFailures.isLocked(input.email);
+      const lock = await unknownEmailFailures.isLocked(input.email);
       if (lock.locked) {
         await logAccess({ event: 'ACCOUNT_LOCKED', emailAttempted: input.email }, context);
         throw tooManyRequests('ACCOUNT_LOCKED', 'Cuenta bloqueada temporalmente por intentos fallidos', lock.retryAfterSeconds);
@@ -82,7 +82,7 @@ export const authService = {
 
       await burnPasswordCheck(input.password);
       await logAccess({ event: 'LOGIN_FAILED', emailAttempted: input.email }, context);
-      const failure = unknownEmailFailures.recordFailure(input.email);
+      const failure = await unknownEmailFailures.recordFailure(input.email);
       if (failure.locked) {
         await logAccess({ event: 'ACCOUNT_LOCKED', emailAttempted: input.email }, context);
         throw tooManyRequests('ACCOUNT_LOCKED', 'Cuenta bloqueada temporalmente por intentos fallidos', failure.retryAfterSeconds);
