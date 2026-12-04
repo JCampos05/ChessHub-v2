@@ -63,6 +63,10 @@ services:
       REPORT_WORKERS: ${REPORT_WORKERS:-2}
       REPORT_TIMEOUT_MS: ${REPORT_TIMEOUT_MS:-10000}
       REPORT_INLINE_MAX_ROWS: ${REPORT_INLINE_MAX_ROWS:-2000}
+      # Límites de peticiones por IP y por minuto, y conexiones máximas a PostgreSQL
+      RATE_LIMIT_GLOBAL_PER_MINUTE: ${RATE_LIMIT_GLOBAL_PER_MINUTE:-120}
+      RATE_LIMIT_AUTH_PER_MINUTE: ${RATE_LIMIT_AUTH_PER_MINUTE:-10}
+      DB_POOL_MAX: ${DB_POOL_MAX:-10}
     ports:
       - "${PORT:-3000}:3000"
 

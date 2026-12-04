@@ -206,6 +206,40 @@ describe('parseEnv (C-40)', () => {
     });
   });
 
+  describe('límites de peticiones y pool (RNF14-plan, C-34)', () => {
+    it('[RNF14-plan] aplica valores por omisión: 120 en total, 10 en acceso y 10 conexiones', () => {
+      const env = parseEnv(base);
+
+      expect(env.RATE_LIMIT_GLOBAL_PER_MINUTE).toBe(120);
+      expect(env.RATE_LIMIT_AUTH_PER_MINUTE).toBe(10);
+      expect(env.DB_POOL_MAX).toBe(10);
+    });
+
+    it('[RNF14-plan] admite valores mayores y los límites del pool son inclusivos', () => {
+      const env = parseEnv({ ...base, RATE_LIMIT_GLOBAL_PER_MINUTE: '1000000', RATE_LIMIT_AUTH_PER_MINUTE: '500', DB_POOL_MAX: '30' });
+
+      expect(env.RATE_LIMIT_GLOBAL_PER_MINUTE).toBe(1_000_000);
+      expect(env.RATE_LIMIT_AUTH_PER_MINUTE).toBe(500);
+      expect(env.DB_POOL_MAX).toBe(30);
+      expect(parseEnv({ ...base, DB_POOL_MAX: '1' }).DB_POOL_MAX).toBe(1);
+      expect(parseEnv({ ...base, DB_POOL_MAX: '90' }).DB_POOL_MAX).toBe(90);
+    });
+
+    it.each([
+      ['RATE_LIMIT_GLOBAL_PER_MINUTE', '0'],
+      ['RATE_LIMIT_GLOBAL_PER_MINUTE', '-1'],
+      ['RATE_LIMIT_GLOBAL_PER_MINUTE', '1.5'],
+      ['RATE_LIMIT_GLOBAL_PER_MINUTE', 'sin-limite'],
+      ['RATE_LIMIT_AUTH_PER_MINUTE', '0'],
+      ['RATE_LIMIT_AUTH_PER_MINUTE', 'muchas'],
+      ['DB_POOL_MAX', '0'],
+      ['DB_POOL_MAX', '91'],
+      ['DB_POOL_MAX', '2.5'],
+    ])('[RNF14-plan] rechaza %s con valor inválido (%s)', (name, value) => {
+      expect(() => parseEnv({ ...base, [name]: value })).toThrow(name);
+    });
+  });
+
   it('trata las variables vacías como no definidas', () => {
     const env = parseEnv({ ...base, SMTP_USER: '', PORT: '' });
 

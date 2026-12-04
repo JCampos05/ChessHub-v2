@@ -44,6 +44,13 @@ const envSchema = z.object({
     CACHE_TTL_SECONDS: z.coerce.number().int().min(1).max(3600).default(60),
     CACHE_LRU_CAPACITY: z.coerce.number().int().min(10).max(100_000).default(500),
 
+    // Límites de peticiones por IP y por minuto: el global y el de /auth/*
+    RATE_LIMIT_GLOBAL_PER_MINUTE: z.coerce.number().int().min(1).max(10_000_000).default(120),
+    RATE_LIMIT_AUTH_PER_MINUTE: z.coerce.number().int().min(1).max(10_000_000).default(10),
+
+    // Conexiones máximas del pool; el tope deja margen bajo el max_connections de PostgreSQL (100)
+    DB_POOL_MAX: z.coerce.number().int().min(1).max(90).default(10),
+
     // Cola de notificaciones: el servidor arranca el consumidor salvo que se desactive (réplicas solo HTTP)
     WORKER_ENABLED: booleanFlag('true'),
     NOTIFICATION_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
